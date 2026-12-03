@@ -109,3 +109,54 @@ fn output_diagnostics_are_distinct_from_explicit_blanking() {
     let restored: Ack = serde_json::from_str(&serde_json::to_string(&explicit).unwrap()).unwrap();
     assert!(restored.request_blank);
 }
+
+#[test]
+fn keep_awake_helper_reports_its_lease_and_releases_it_when_the_pipe_closes() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deckstride"))
+        .arg("--keep-awake")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut stdout = child.stdout.take().unwrap();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || tx.send(read_json::<String>(&mut stdout)));
+    let status = rx
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("helper reports promptly")
+        .unwrap();
+    // Headless or sandboxed sessions may lack an inhibitor; either way it reports.
+    assert!(
+        status.contains("inhibition active")
+            || status.contains("protected")
+            || status.contains("unavailable"),
+        "{status}"
+    );
+    // Closing the pipe is the release signal: the helper exits and drops its lease.
+    drop(child.stdin.take());
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let exit = loop {
+        if let Some(exit) = child.try_wait().unwrap() {
+            break exit;
+        }
+        assert!(std::time::Instant::now() < deadline, "helper must exit");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    };
+    assert!(exit.success());
+}
+
+#[test]
+fn output_host_reports_a_program_that_cannot_start() {
+    let temp = tempfile::tempdir().unwrap();
+    let link = deckstride::output::OutputLink::with_program(temp.path().join("missing-host"));
+    let ack = link
+        .rx
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .expect("spawn failures are reported, not hidden");
+    assert!(!ack.status.is_empty());
+    assert_eq!(
+        ack.page, None,
+        "nothing is shown by a host that never started"
+    );
+}

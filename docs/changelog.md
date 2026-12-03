@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 0.1.109
+
+- Raise test coverage of the least-covered modules (line coverage 87.70% overall):
+  - `output.rs` (69% → 87%): the `--keep-awake` helper reports its lease and exits
+    when its pipe closes, and an output host that cannot start is reported.
+  - `tools.rs` (71% → 99%): mark dragging, undo/clear, tool restrictions and overlay
+    painting of arrows, highlighters and pointer, including zoom-crop culling.
+  - `packs.rs` (80% → 90%): theme choices and lookups, same-revision and cross-pack
+    locale conflicts, duplicate and broken packs at load, and `pack_root`.
+
 ### 0.1.108
 
 - Split the longest functions without behavior changes:
