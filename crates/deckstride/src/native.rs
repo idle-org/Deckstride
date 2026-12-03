@@ -428,7 +428,7 @@ impl NativeWindow {
         let ctx = self.ctx.clone();
         let display_action = &mut self.display_action;
         let zoom_change = &mut self.zoom_change;
-        let mut presentation_view = setup.map_or_default(|s| s.zoom.view);
+        let mut presentation_view = setup.map(|s| s.zoom.view).unwrap_or_default();
         let mut overlay_rects = None;
         let output = ctx.run_ui(input, |ui| match role {
             Role::Presenter => presenter_ui::presenter_on_display(
@@ -495,7 +495,7 @@ impl NativeWindow {
                         ),
                         crate::zoom::Sync {
                             view,
-                            ..setup.map_or_default(|s| s.zoom)
+                            ..setup.map(|s| s.zoom).unwrap_or_default()
                         },
                     );
                     if let Some(setup) = setup {
@@ -541,10 +541,10 @@ impl NativeWindow {
                 )
             }),
             blank,
-            colors: setup.map_or_default(|s| s.slide_colors),
+            colors: setup.map(|s| s.slide_colors).unwrap_or_default(),
             zoom: crate::zoom::Sync {
                 view: presentation_view,
-                ..setup.map_or_default(|s| s.zoom)
+                ..setup.map(|s| s.zoom).unwrap_or_default()
             },
         });
         let restored = cache_key.as_ref().is_some_and(|key| {
