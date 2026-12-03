@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### 0.1.107
+
+- Move the built-in French, Spanish, Japanese, Simplified Chinese, German and
+  Brazilian Portuguese translations from Rust match tables into embedded
+  `i18n/<locale>.json` catalogs in the language-pack format, checked by the pack
+  validation rules (`packs::valid_message`). `localization.rs` shrank from 1,066 to
+  324 lines; translations are unchanged (each entry was verified against the old
+  tables). The catalogs are parsed once on first use in 0.23 ms.
+
 ### 0.1.106
 
 - Scale picture-folder slides and the blank picture with SIMD bilinear resizing

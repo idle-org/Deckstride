@@ -110,6 +110,18 @@ struct InternPool {
 }
 static INTERNED: LazyLock<RwLock<InternPool>> = LazyLock::new(Default::default);
 
+/// Whether a catalog entry is acceptable: non-blank, at most 16 KiB each, a
+/// single-line source and text without control characters other than newline/tab.
+pub fn valid_message(source: &str, translated: &str) -> bool {
+    !source.trim().is_empty()
+        && source.len() <= 16_384
+        && !source.chars().any(char::is_control)
+        && !translated.trim().is_empty()
+        && translated.len() <= 16_384
+        && !translated
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+}
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 63
@@ -233,15 +245,7 @@ fn parse_language(bytes: &[u8], path: PathBuf) -> Result<LanguagePack, String> {
         }
         let mut checked = BTreeMap::new();
         for (key, value) in messages {
-            if key.trim().is_empty()
-                || key.len() > 16_384
-                || key.chars().any(char::is_control)
-                || value.trim().is_empty()
-                || value.len() > 16_384
-                || value
-                    .chars()
-                    .any(|c| c.is_control() && c != '\n' && c != '\t')
-            {
+            if !valid_message(&key, &value) {
                 return Err("Invalid translation key or text".into());
             }
             checked.insert(key, intern(value)?);

@@ -96,9 +96,11 @@ benchmark or comparison against Pympress. The source PDF remains untracked and u
 The existing 20 built-in Canvas Pilot-inspired palettes remain compile-time data.
 English, French, Spanish, Japanese, Simplified Chinese, German and Brazilian
 Portuguese are selectable, with supported native locales resolved once per process.
-Translations use static match tables: there is no catalog parsing, runtime file I/O
-or translation allocation. Detailed worker and operating-system diagnostics retain
-their original wording.
+Since 0.1.107 built-in translations are embedded `crates/deckstride/i18n/<locale>.json`
+catalogs in the language-pack catalog format, validated by the same rules as packs.
+They are parsed once on first use (0.23 ms on an i5-8500) with no runtime file I/O;
+a lookup then costs ≈37 ns instead of ≈20 ns with the former match tables. Detailed
+worker and operating-system diagnostics retain their original wording.
 
 Theme application and locale/font setup now short-circuit when the selected value is
 already active. Japanese and Simplified Chinese share one embedded Noto Sans CJK
