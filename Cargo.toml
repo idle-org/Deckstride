@@ -24,6 +24,8 @@ unnecessary_semicolon = "warn"
 
 [workspace.package]
 version = "0.3.0"
+# The pinned macOS cross image (cargo-zigbuild) provides Rust 1.93.
+rust-version = "1.93"
 edition = "2024"
 license = "MIT"
 repository = "https://proxy.dandaedre.com/gitea/idle-org/deckstride"
