@@ -2335,7 +2335,7 @@ fn browser_screen_settings(ui: &mut Ui, s: &mut Studio) {
             .and_then(|id| s.monitors.iter().find(|m| &m.id == id))
             .map_or(tr(&locale, "Presenter screen"), |m| m.name.as_str());
         egui::ComboBox::from_id_salt("browser-monitor")
-            .width(ui.available_width().max(80.))
+            .width(ui.available_width().clamp(80., 320.))
             .selected_text(selected)
             .show_ui(ui, |ui| {
                 ui.selectable_value(
@@ -2392,14 +2392,22 @@ fn paint_browser_scrollbar(ui: &Ui, inner: Rect, content_height: f32, offset: f3
     );
 }
 pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
+    ui.painter()
+        .rect_filled(ui.max_rect(), 0., ui.visuals().panel_fill);
+    let inset = ui.max_rect().shrink(12.);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(inset), |ui| {
+        browser_body(ui, s, native);
+    });
+}
+
+/// Slide browser contents inside the window margin.
+fn browser_body(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
     let browser_width = ui.available_width();
     let footer_rect = Rect::from_min_max(
         Pos2::new(ui.max_rect().left(), ui.max_rect().bottom() - 44.),
         ui.max_rect().max,
     );
     let locale = ui.ctx().clone();
-    ui.painter()
-        .rect_filled(ui.max_rect(), 0., ui.visuals().panel_fill);
     if s.change_on_click
         || s.browser_preview
             .is_some_and(|(generation, page)| generation != s.generation || page >= s.count())
@@ -2514,7 +2522,7 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
     let size = ((width - gap * (cols - 1) as f32) / cols as f32).max(1.);
     let rows = s.count().div_ceil(cols);
     s.visible_thumbs.clear();
-    let row_height = size * 0.5625 + 50.;
+    let row_height = size * 0.5625 + 36.;
     let scroll = egui::ScrollArea::vertical()
         .max_width(browser_width)
         .max_height((footer_rect.top() - ui.cursor().top() - 8.).max(0.))
@@ -2533,7 +2541,20 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 for row in first..last {
-                    ui.horizontal(|ui| {
+                    // Place every row at its exact pitch, matching the scroll height,
+                    // so thumbnails do not jump as rows enter and leave the viewport.
+                    let top = ui.max_rect().top() + (row - first) as f32 * pitch;
+                    let row_rect = Rect::from_min_size(
+                        Pos2::new(ui.max_rect().left(), top),
+                        Vec2::new(ui.max_rect().width(), row_height),
+                    );
+                    let mut row_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(row_rect)
+                            .layout(egui::Layout::left_to_right(egui::Align::Min)),
+                    );
+                    let ui = &mut row_ui;
+                    {
                         for col in 0..cols {
                             let page = row * cols + col;
                             if page >= s.count() {
@@ -2546,6 +2567,19 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
                                     Sense::click(),
                                 );
                                 native.browser_image(ui, s, page, rect);
+                                let response =
+                                    response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                                if response.hovered()
+                                    && s.browser_selected != page
+                                    && s.requested != page
+                                {
+                                    ui.painter().rect_stroke(
+                                        rect,
+                                        4.,
+                                        ui.visuals().widgets.hovered.fg_stroke,
+                                        egui::StrokeKind::Inside,
+                                    );
+                                }
                                 if s.browser_selected == page || s.requested == page {
                                     ui.painter().rect_stroke(
                                         rect,
@@ -2570,18 +2604,23 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
                                         s.actions.push(Action::Go(page));
                                     }
                                 }
-                                ui.label(format!(
-                                    "{}{}",
-                                    page + 1,
+                                ui.horizontal(|ui| {
+                                    ui.strong((page + 1).to_string());
                                     if s.requested == page {
-                                        tr(&locale, " · CURRENT")
-                                    } else {
-                                        ""
+                                        ui.colored_label(
+                                            ui.visuals().hyperlink_color,
+                                            egui::RichText::new(tr(&locale, "CURRENT")).small(),
+                                        );
+                                    } else if s.browser_selected == page {
+                                        ui.colored_label(
+                                            Color32::GOLD,
+                                            egui::RichText::new(tr(&locale, "SELECTED")).small(),
+                                        );
                                     }
-                                ));
+                                });
                             });
                         }
-                    });
+                    }
                 }
             });
             offset

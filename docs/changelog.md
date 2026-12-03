@@ -18,6 +18,10 @@
     language, instead of moving to a second row on any screen narrower than 1400
     pixels. A 1280-pixel presenter screen gains about 44 pixels for slides and notes,
     and the buttons only reserve a second row when they actually wrap.
+  - The slide browser has a window margin, a selector no wider than it needs, and
+    clearer slide labels: a bold number with a coloured **CURRENT** or **SELECTED**
+    tag, plus a hover outline and pointer. Rows are now placed at a fixed pitch, which
+    removes a jump of about 30 pixels whenever a row scrolled out of view.
   - The Displays window keeps fullscreen choices and **Swap groups** on one row and
     ends with a highlighted **Apply changes** button.
 

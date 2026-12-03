@@ -887,13 +887,24 @@ fn browser_thumbnails_fill_resized_window_without_stretching_tiles() {
         );
         assert_ne!(rects, [] as [egui::Rect; 0]);
         let max_right = rects.iter().map(Rect::right).fold(0., f32::max);
-        // A wide, non-floating scrollbar owns the far-right gutter.
-        assert!((max_right + 16. - right).abs() < 1.);
+        // A wide, non-floating scrollbar owns the right gutter, inside the 12-pixel
+        // window margin.
+        assert!((max_right + 16. + 12. - right).abs() < 1.);
         for rect in &rects {
             assert!((rect.height() / rect.width() - 0.5625).abs() < 0.001);
             assert!(rect.right() <= right);
         }
         assert!(s.visible_thumbs.len() < s.count());
+        // Rows sit at the fixed pitch the scroll height assumes (tile, 36-pixel
+        // label area and item spacing), so rows never jump while scrolling.
+        let mut tops = rects.iter().map(Rect::top).collect::<Vec<_>>();
+        tops.sort_by(f32::total_cmp);
+        tops.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+        let pitch = rects[0].height() + 36. + ctx.global_style().spacing.item_spacing.y;
+        assert!(tops.len() > 1);
+        for pair in tops.windows(2) {
+            assert!((pair[1] - pair[0] - pitch).abs() < 0.5, "{tops:?}");
+        }
 
         let initial_top = handles[0].top();
         let mut scrolled_input = input(Vec2::new(width, 900.));
