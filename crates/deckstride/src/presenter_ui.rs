@@ -269,16 +269,14 @@ impl UiState {
                     tr(
                         &locale,
                         match (browser, s.slide_load_state(page)) {
+                            (_, SlideLoadState::Ready) => "Slide ready",
+                            (_, SlideLoadState::Failed) => "Could not load slide",
                             (true, SlideLoadState::Preparing) => "Loading into memory…",
                             (true, SlideLoadState::Cached) => "On disk · loads nearby",
                             (true, SlideLoadState::Queued) => "Not loaded · waiting",
-                            (true, SlideLoadState::Failed) => "Could not load slide",
-                            (true, SlideLoadState::Ready) => "Slide ready",
-                            (false, SlideLoadState::Ready) => "Slide ready",
                             (false, SlideLoadState::Preparing) => "Preparing slide…",
                             (false, SlideLoadState::Cached) => "Cached · loads when nearby",
                             (false, SlideLoadState::Queued) => "Queued for preparation",
-                            (false, SlideLoadState::Failed) => "Could not load slide",
                         },
                     )
                 },
@@ -429,8 +427,7 @@ fn slide_tools(ui: &mut Ui, s: &mut Studio, area: Rect, dimensions: [u32; 2]) {
     let (target, uv) = zoom_geometry(area, dimensions, s.zoom.view, s.zoom.keep_fitted_area);
     let sense = match s.toolbox.tool {
         Tool::Arrow | Tool::Highlighter => Sense::click_and_drag(),
-        Tool::Pointer => Sense::hover(),
-        Tool::Off => Sense::hover(),
+        Tool::Pointer | Tool::Off => Sense::hover(),
     };
     let response = ui.interact(target, ui.id().with("slide-tools"), sense);
     let mut changed = false;

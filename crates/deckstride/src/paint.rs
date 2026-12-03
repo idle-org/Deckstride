@@ -197,7 +197,7 @@ pub fn draw(
         }
         return;
     }
-    c.text(24., 22., "PDF PRESENTER / DISPLAY PROOF", 2.5, WHITE);
+    c.text(24., 22., "DECKSTRIDE / DISPLAY PROOF", 2.5, WHITE);
     c.text(
         24.,
         58.,

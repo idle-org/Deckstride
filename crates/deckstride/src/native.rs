@@ -1564,7 +1564,7 @@ impl App {
         if let Some(lease) = &self.lease {
             while let Ok(status) = lease.status.try_recv() {
                 if let Some(s) = &mut self.studio {
-                    s.awake_status = status.clone();
+                    s.awake_status.clone_from(&status);
                 }
                 if let Some(host) = &self.host {
                     let _ = host.acks.try_send(Ack {

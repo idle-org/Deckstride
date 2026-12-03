@@ -429,10 +429,10 @@ fn install_bytes(
     previous: Option<(PathBuf, u64, [u8; 32])>,
     bytes: &[u8],
 ) -> Result<PathBuf, String> {
-    let destination = previous
-        .as_ref()
-        .map(|(path, _, _)| path.clone())
-        .unwrap_or_else(|| directory.join(format!("{id}.zip")));
+    let destination = previous.as_ref().map_or_else(
+        || directory.join(format!("{id}.zip")),
+        |(path, _, _)| path.clone(),
+    );
     if let Some((_, old_revision, _)) = &previous
         && revision <= *old_revision
     {
@@ -457,28 +457,30 @@ fn install_bytes(
 
 pub fn install_language(root: &Path, source: &Path) -> Result<String, String> {
     let bytes = bounded_read(source)?;
-    let parsed = parse_language(&bytes, PathBuf::new())?;
-    let installed = LANGUAGE_PACKS.read().unwrap().clone();
-    for old in &installed {
-        if old.manifest.id != parsed.manifest.id
-            && old.manifest.languages.iter().any(|old_language| {
-                parsed
-                    .manifest
-                    .languages
-                    .iter()
-                    .any(|new| new.locale == old_language.locale)
-            })
-        {
-            return Err(format!(
-                "Locale belongs to installed pack {}",
-                old.manifest.id
-            ));
+    let mut parsed = parse_language(&bytes, PathBuf::new())?;
+    let previous = {
+        let installed = LANGUAGE_PACKS.read().unwrap();
+        for old in installed.iter() {
+            if old.manifest.id != parsed.manifest.id
+                && old.manifest.languages.iter().any(|old_language| {
+                    parsed
+                        .manifest
+                        .languages
+                        .iter()
+                        .any(|new| new.locale == old_language.locale)
+                })
+            {
+                return Err(format!(
+                    "Locale belongs to installed pack {}",
+                    old.manifest.id
+                ));
+            }
         }
-    }
-    let previous = installed
-        .iter()
-        .find(|pack| pack.manifest.id == parsed.manifest.id)
-        .map(|pack| (pack.path.clone(), pack.manifest.revision, pack.fingerprint));
+        installed
+            .iter()
+            .find(|pack| pack.manifest.id == parsed.manifest.id)
+            .map(|pack| (pack.path.clone(), pack.manifest.revision, pack.fingerprint))
+    };
     let directory = root.join("language-packs");
     let path = install_bytes(
         &directory,
@@ -487,8 +489,9 @@ pub fn install_language(root: &Path, source: &Path) -> Result<String, String> {
         previous,
         &bytes,
     )?;
+    // The archive is unchanged; only its installed location differs.
+    parsed.path = path;
     let id = parsed.manifest.id.clone();
-    let parsed = parse_language(&bytes, path)?;
     let mut packs = LANGUAGE_PACKS.write().unwrap();
     packs.retain(|pack| pack.manifest.id != id);
     packs.push(parsed);
@@ -498,9 +501,10 @@ pub fn install_language(root: &Path, source: &Path) -> Result<String, String> {
 
 pub fn install_theme(root: &Path, source: &Path) -> Result<String, String> {
     let bytes = bounded_read(source)?;
-    let parsed = parse_theme(&bytes, PathBuf::new())?;
-    let installed = THEME_PACKS.read().unwrap().clone();
-    let previous = installed
+    let mut parsed = parse_theme(&bytes, PathBuf::new())?;
+    let previous = THEME_PACKS
+        .read()
+        .unwrap()
         .iter()
         .find(|pack| pack.manifest.id == parsed.manifest.id)
         .map(|pack| (pack.path.clone(), pack.manifest.revision, pack.fingerprint));
@@ -512,8 +516,8 @@ pub fn install_theme(root: &Path, source: &Path) -> Result<String, String> {
         previous,
         &bytes,
     )?;
+    parsed.path = path;
     let id = parsed.manifest.id.clone();
-    let parsed = parse_theme(&bytes, path)?;
     let mut packs = THEME_PACKS.write().unwrap();
     packs.retain(|pack| pack.manifest.id != id);
     packs.push(parsed);
@@ -604,7 +608,7 @@ pub fn packed_theme(choice: &str) -> Option<(Palette, bool, String)> {
 pub fn pack_root(settings_path: &Path) -> Result<&Path, String> {
     settings_path
         .parent()
-        .ok_or("Settings directory unavailable".into())
+        .ok_or_else(|| "Settings directory unavailable".into())
 }
 
 #[cfg(test)]

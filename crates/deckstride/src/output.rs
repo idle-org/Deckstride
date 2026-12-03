@@ -243,7 +243,10 @@ impl OutputLink {
         while self.manager.as_ref().is_some_and(|t| !t.is_finished()) && Instant::now() < deadline {
             std::thread::sleep(Duration::from_millis(10));
         }
-        if self.manager.as_ref().is_some_and(|t| t.is_finished())
+        if self
+            .manager
+            .as_ref()
+            .is_some_and(std::thread::JoinHandle::is_finished)
             && let Some(t) = self.manager.take()
         {
             let _ = t.join();

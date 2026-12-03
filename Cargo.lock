@@ -679,10 +679,11 @@ dependencies = [
 
 [[package]]
 name = "deckstride"
-version = "0.1.101"
+version = "0.1.102"
 dependencies = [
  "bytemuck",
  "chrono",
+ "crc32fast",
  "directories",
  "egui",
  "egui-winit",
@@ -693,6 +694,7 @@ dependencies = [
  "keepawake",
  "libc",
  "rfd",
+ "self_cell",
  "serde",
  "serde_json",
  "sha2",

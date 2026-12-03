@@ -22,6 +22,7 @@
 
 - [Native implementation and acceptance](docs/development/native-implementation.md).
 - [Native user guide](docs/user-guide.md).
+- [Code quality and performance review](docs/development/code-quality-review.md).
 - [Native settings v1](docs/interfaces/settings.md).
 - [Private process protocol](docs/interfaces/process-protocol.md).
 

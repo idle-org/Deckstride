@@ -85,7 +85,11 @@ fn artifact(path: &Path) -> bool {
         && edge.parse::<u32>().is_ok()
         && matches!(
             suffix,
-            "hayro09.rgba" | "hayro09-straight.rgba" | "extraction.json"
+            "hayro09.rgba"
+                | "hayro09-straight.rgba"
+                | "hayro09-crc32.rgba"
+                | "hayro09-straight-crc32.rgba"
+                | "extraction.json"
         )
 }
 struct Entry {
@@ -194,6 +198,26 @@ pub fn clean(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cleanup_recognizes_current_and_legacy_artifacts_only() {
+        for name in [
+            "0-512-hayro09.rgba",
+            "1-1920-hayro09-straight.rgba",
+            "2-1920-hayro09-crc32.rgba",
+            "3-4096-hayro09-straight-crc32.rgba",
+            "4-1920-extraction.json",
+        ] {
+            assert!(artifact(Path::new(name)), "{name}");
+        }
+        for name in [
+            "x-512-hayro09.rgba",
+            "0-512-other.rgba",
+            ".lease-v1",
+            "0-512",
+        ] {
+            assert!(!artifact(Path::new(name)), "{name}");
+        }
+    }
     #[test]
     fn scoped_release_is_not_prolonged_by_a_duplicated_descriptor() {
         let temp = tempfile::tempdir().unwrap();

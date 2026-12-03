@@ -10,6 +10,7 @@ use hayro::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    cell::{Cell, RefCell},
     cmp::Ordering,
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -17,6 +18,49 @@ use std::{
 pub const MAX_FILE: u64 = 512 * 1024 * 1024;
 pub const MAX_PAGES: usize = 10000;
 pub const MAX_FRAME: usize = 4096 * 4096 * 4;
+/// Raw frame files carry an 8-byte size header and a checksum trailer.
+const FRAME_HEADER: usize = 8;
+/// Trailer of a raw frame file; see `docs/interfaces/extraction-cache.md`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameChecksum {
+    /// 32-byte SHA-256: v1 slide artifacts and the managed blank picture.
+    Sha256,
+    /// 4-byte little-endian CRC-32 (IEEE): v2 slide artifacts. Detecting truncation
+    /// and accidental damage of disposable frames needs no cryptographic digest, and
+    /// SHA-256 dominated warm reads on CPUs without SHA instructions.
+    Crc32,
+}
+impl FrameChecksum {
+    const fn len(self) -> usize {
+        match self {
+            Self::Sha256 => 32,
+            Self::Crc32 => 4,
+        }
+    }
+    fn digest(self, header: &[u8], pixels: &[u8]) -> Vec<u8> {
+        match self {
+            Self::Sha256 => Sha256::new()
+                .chain_update(header)
+                .chain_update(pixels)
+                .finalize()
+                .to_vec(),
+            Self::Crc32 => {
+                let mut crc = crc32fast::Hasher::new();
+                crc.update(header);
+                crc.update(pixels);
+                crc.finalize().to_le_bytes().to_vec()
+            }
+        }
+    }
+}
+/// Slide artifacts are disposable and verified with CRC-32 (raw frame v2).
+const SLIDE_CHECKSUM: FrameChecksum = FrameChecksum::Crc32;
+/// Rendered pages after which the reusable Hayro cache is dropped, bounding its
+/// font, glyph and color-space growth within a long-lived worker.
+const RENDER_CACHE_PAGES: u32 = 32;
+const IMAGE_EXTENSIONS: [&str; 8] = ["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"];
+const MAX_NOTES_TOTAL: usize = 8 * 1024 * 1024;
+const MAX_NOTE: usize = 256 * 1024;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct DeckInfo {
     pub path: PathBuf,
@@ -45,9 +89,28 @@ pub struct Document {
     cache: PathBuf,
     _cache_lease: crate::cache::Lease,
 }
+self_cell::self_cell!(
+    /// A parsed PDF with a Hayro render cache borrowed from it, reused across pages.
+    struct PdfRenderer {
+        owner: Pdf,
+        #[not_covariant]
+        dependent: RenderCache,
+    }
+);
+struct PdfSource {
+    renderer: RefCell<PdfRenderer>,
+    renders: Cell<u32>,
+}
 enum Source {
-    Pdf(Pdf),
+    Pdf(PdfSource),
     Images(Vec<PathBuf>),
+}
+/// Slide sources and per-slide notes gathered while opening a document.
+struct Loaded {
+    source: Source,
+    names: Vec<String>,
+    notes: Vec<String>,
+    sha256: String,
 }
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (aa, bb) = (a.as_bytes(), b.as_bytes());
@@ -123,129 +186,16 @@ impl Document {
         let key = settings::project_key(&path);
         let cache_lease = crate::cache::lease(&cache, &key)?;
         let mut warnings = vec![];
-        let mut notes = vec![];
-        let names;
-        let source;
-        let hash;
-        if path.is_dir() {
-            let mut files = Vec::new();
-            for entry in std::fs::read_dir(&path).map_err(|e| e.to_string())? {
-                let e = entry.map_err(|e| e.to_string())?;
-                let p = e.path();
-                let ext = p
-                    .extension()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_ascii_lowercase();
-                if ["png", "jpg", "jpeg", "webp", "bmp", "gif", "tif", "tiff"]
-                    .contains(&ext.as_str())
-                    && e.file_type().map_err(|e| e.to_string())?.is_file()
-                {
-                    files.push(p);
-                }
-                if files.len() > MAX_PAGES {
-                    return Err("Too many slides (limit 10000)".into());
-                }
-            }
-            files.sort_by(|a, b| {
-                natural_cmp(
-                    &a.file_name().unwrap().to_string_lossy(),
-                    &b.file_name().unwrap().to_string_lossy(),
-                )
-            });
-            if files.is_empty() {
-                return Err("Folder contains no supported images".into());
-            }
-            names = files
-                .iter()
-                .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
-                .collect::<Vec<_>>();
-            if load_notes {
-                let json = path.join("notes.json");
-                let toml = path.join("notes.toml");
-                let mut global = BTreeMap::<String, String>::new();
-                if json.exists() && toml.exists() {
-                    warnings.push("Both notes.json and notes.toml exist; using sidecars only. Remove one global notes file to select it.".into());
-                } else if json.exists() || toml.exists() {
-                    let result = text(if json.exists() { &json } else { &toml }).and_then(|s| {
-                        if json.exists() {
-                            serde_json::from_str(&s).map_err(|e| e.to_string())
-                        } else {
-                            toml::from_str(&s).map_err(|e| e.to_string())
-                        }
-                    });
-                    match result {
-                        Ok(map) => global = map,
-                        Err(e) => warnings.push(format!("Global notes: {e}")),
-                    }
-                }
-                let mut total = 0;
-                for (file, name) in files.iter().zip(&names) {
-                    let sidecar = file.with_extension("txt");
-                    let note = if sidecar.exists() {
-                        match text(&sidecar) {
-                            Ok(s) => s,
-                            Err(e) => {
-                                warnings.push(format!("{name} notes: {e}"));
-                                String::new()
-                            }
-                        }
-                    } else {
-                        global.get(name).cloned().unwrap_or_default()
-                    };
-                    total += note.len();
-                    if total > 8 * 1024 * 1024 {
-                        warnings.push("Notes exceed 8 MiB; remaining notes omitted".into());
-                        notes.resize(names.len(), String::new());
-                        break;
-                    }
-                    notes.push(note);
-                }
-            } else {
-                notes.resize(names.len(), String::new());
-            }
-            let mut identity = Sha256::new();
-            for name in &names {
-                identity.update(name.as_bytes());
-                identity.update([0]);
-            }
-            hash = format!("{:x}", identity.finalize());
-            source = Source::Images(files);
+        let Loaded {
+            source,
+            names,
+            mut notes,
+            sha256,
+        } = if path.is_dir() {
+            load_folder(&path, load_notes, &mut warnings)?
         } else {
-            let bytes = read_limited(&path, MAX_FILE)?;
-            hash = format!("{:x}", Sha256::digest(&bytes));
-            let pdf=Pdf::new(bytes).map_err(|e|format!("Cannot open PDF (encrypted/unsupported PDFs may need an unlocked export): {e:?}"))?;
-            if pdf.pages().is_empty() || pdf.pages().len() > MAX_PAGES {
-                return Err("PDF must have 1–10000 pages".into());
-            }
-            names = (1..=pdf.pages().len())
-                .map(|n| format!("Slide {n}"))
-                .collect();
-            if load_notes {
-                for page in pdf.pages().iter() {
-                    let mut note = String::new();
-                    if let Some(annotations) = page.raw().get::<Array<'_>>(b"Annots") {
-                        for annotation in annotations.iter::<Dict<'_>>() {
-                            if let Some(content) = annotation.get::<PdfString<'_>>(b"Contents") {
-                                let s = pdf_text(content);
-                                if note.len() + s.len() < 256 * 1024 {
-                                    note.push_str(&s);
-                                    note.push('\n');
-                                }
-                            }
-                        }
-                    }
-                    notes.push(note);
-                }
-                if notes.iter().map(String::len).sum::<usize>() > 8 * 1024 * 1024 {
-                    notes.fill(String::new());
-                    warnings.push("PDF annotation notes exceed 8 MiB; notes omitted".into());
-                }
-            } else {
-                notes.resize(pdf.pages().len(), String::new());
-            }
-            source = Source::Pdf(pdf);
-        }
+            load_pdf(&path, load_notes, &mut warnings)?
+        };
         if load_notes && let Err(error) = crate::notes::overlay(&path, &names, &mut notes) {
             warnings.push(format!("Presentation notes: {error}"));
         }
@@ -261,7 +211,7 @@ impl Document {
             names,
             notes,
             warnings,
-            sha256: hash,
+            sha256,
         };
         Ok(Self {
             info,
@@ -271,22 +221,33 @@ impl Document {
         })
     }
     pub fn render(&self, page: usize, edge: u32) -> Result<Frame, String> {
-        self.render_inner(page, edge, false)?
+        self.load(page, edge, Some(edge))?
+            .map(|(frame, _)| frame)
             .ok_or_else(|| "Missing rendered frame".into())
     }
     pub fn cached(&self, page: usize, edge: u32) -> Result<Option<Frame>, String> {
-        self.render_inner(page, edge, true)
+        Ok(self.load(page, edge, None)?.map(|(frame, _)| frame))
     }
-    fn render_inner(
+    /// Return the verified artifact at `edge`, or render (or reuse) one at `fallback`.
+    /// The boolean reports a hit at `edge`. Folder images are read and hashed once.
+    pub fn cached_or_render(
         &self,
         page: usize,
         edge: u32,
-        cached_only: bool,
-    ) -> Result<Option<Frame>, String> {
+        fallback: u32,
+    ) -> Result<(Frame, bool), String> {
+        self.load(page, edge, Some(fallback))?
+            .ok_or_else(|| "Missing rendered frame".into())
+    }
+    fn load(
+        &self,
+        page: usize,
+        edge: u32,
+        render_edge: Option<u32>,
+    ) -> Result<Option<(Frame, bool)>, String> {
         if page >= self.info.names.len() {
             return Err("Slide out of range".into());
         }
-        let edge = edge.clamp(160, 4096);
         let (identity, bytes) = match &self.source {
             Source::Pdf(_) => (self.info.sha256.clone(), None),
             Source::Images(files) => {
@@ -295,84 +256,66 @@ impl Document {
             }
         };
         let dir = self.cache.join(&self.info.key).join(&identity);
-        let renderer_key = match self.source {
-            Source::Pdf(_) => "hayro09-straight",
-            Source::Images(_) => "hayro09",
-        };
-        let path = dir.join(format!("{page}-{edge}-{renderer_key}.rgba"));
-        if let Ok((width, height, rgba)) = read_frame(&path) {
-            return Ok(Some(Frame {
-                info: FrameInfo {
-                    page,
-                    width,
-                    height,
-                    path,
-                    sha256: identity,
-                },
-                rgba,
-            }));
+        let edge = edge.clamp(160, 4096);
+        if let Some(frame) = self.read_artifact(&dir, &identity, page, edge) {
+            return Ok(Some((frame, true)));
         }
-        if cached_only {
+        let Some(render_edge) = render_edge.map(|e| e.clamp(160, 4096)) else {
             return Ok(None);
-        }
-        let (width, height, rgba) = match &self.source {
-            Source::Pdf(pdf) => {
-                let p = &pdf.pages()[page];
-                let (w, h) = p.render_dimensions();
-                if !w.is_finite() || !h.is_finite() || w <= 0. || h <= 0. {
-                    return Err("Invalid PDF page geometry".into());
-                }
-                let scale = edge as f32 / w.max(h);
-                let pixmap = hayro::render(
-                    p,
-                    &RenderCache::new(),
-                    &Default::default(),
-                    &Default::default(),
-                    &hayro::PixmapSettings {
-                        x_scale: scale,
-                        y_scale: scale,
-                        ..Default::default()
-                    },
-                );
-                let w = pixmap.width() as u32;
-                let h = pixmap.height() as u32;
-                // Hayro stores premultiplied pixels; our cache/UI contract is straight RGBA.
-                (
-                    w,
-                    h,
-                    pixmap.take_rgba8(hayro::vello_cpu::peniko::ImageAlphaType::Alpha),
-                )
-            }
-            Source::Images(_) => {
-                let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes.unwrap()))
-                    .with_guessed_format()
-                    .map_err(|e| e.to_string())?;
-                let mut limits = image::Limits::default();
-                limits.max_alloc = Some(512 * 1024 * 1024);
-                limits.max_image_width = Some(32768);
-                limits.max_image_height = Some(32768);
-                reader.limits(limits);
-                let image = reader.decode().map_err(|e| e.to_string())?;
-                let image = image
-                    .resize(edge, edge, image::imageops::FilterType::Triangle)
-                    .to_rgba8();
-                let (w, h) = image.dimensions();
-                (w, h, image.into_raw())
-            }
         };
-        validate_frame(width, height, rgba.len())?;
-        let mut data = Vec::with_capacity(rgba.len() + 40);
-        data.extend(width.to_le_bytes());
-        data.extend(height.to_le_bytes());
-        data.extend(&rgba);
-        data.extend(Sha256::digest(&data));
-        settings::atomic_write(&path, &data)?;
-        let manifest = serde_json::json!({"version":1,"source":self.info.path,"sha256":identity,"renderer":"hayro-0.9/image-0.25","page":page,"edge":edge,"width":width,"height":height,"artifact":path.file_name().unwrap().to_string_lossy()});
-        settings::atomic_write(
+        if render_edge != edge
+            && let Some(frame) = self.read_artifact(&dir, &identity, page, render_edge)
+        {
+            return Ok(Some((frame, false)));
+        }
+        self.render_artifact(&dir, identity, bytes, page, render_edge)
+            .map(|frame| Some((frame, false)))
+    }
+    fn artifact_path(&self, dir: &Path, page: usize, edge: u32) -> PathBuf {
+        // The `-crc32` suffix selects raw frame v2; v1 files are never read again.
+        let renderer_key = match self.source {
+            Source::Pdf(_) => "hayro09-straight-crc32",
+            Source::Images(_) => "hayro09-crc32",
+        };
+        dir.join(format!("{page}-{edge}-{renderer_key}.rgba"))
+    }
+    fn read_artifact(&self, dir: &Path, identity: &str, page: usize, edge: u32) -> Option<Frame> {
+        let path = self.artifact_path(dir, page, edge);
+        let (width, height, rgba) = read_frame(&path).ok()?;
+        Some(Frame {
+            info: FrameInfo {
+                page,
+                width,
+                height,
+                path,
+                sha256: identity.to_owned(),
+            },
+            rgba,
+        })
+    }
+    fn render_artifact(
+        &self,
+        dir: &Path,
+        identity: String,
+        bytes: Option<Vec<u8>>,
+        page: usize,
+        edge: u32,
+    ) -> Result<Frame, String> {
+        let path = self.artifact_path(dir, page, edge);
+        let (width, height, rgba) = match (&self.source, bytes) {
+            (Source::Pdf(pdf), _) => pdf.render(page, edge)?,
+            (Source::Images(_), Some(bytes)) => decode_image(bytes, edge)?,
+            (Source::Images(_), None) => return Err("Missing slide image".into()),
+        };
+        write_frame(&path, width, height, &rgba, SLIDE_CHECKSUM, false)?;
+        let manifest = serde_json::json!({"version":1,"source":self.info.path,"sha256":identity,"renderer":"hayro-0.9/image-0.25","page":page,"edge":edge,"width":width,"height":height,"artifact":path.file_name().unwrap_or_default().to_string_lossy()});
+        let manifest = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
+        settings::write_atomically(
             &dir.join(format!("{page}-{edge}-extraction.json")),
-            &serde_json::to_vec_pretty(&manifest).unwrap(),
+            &[&manifest],
+            false,
         )?;
-        Ok(Some(Frame {
+        Ok(Frame {
             info: FrameInfo {
                 page,
                 width,
@@ -381,8 +324,218 @@ impl Document {
                 sha256: identity,
             },
             rgba,
-        }))
+        })
     }
+}
+impl PdfSource {
+    fn new(pdf: Pdf) -> Self {
+        Self {
+            renderer: RefCell::new(PdfRenderer::new(pdf, |_| RenderCache::new())),
+            renders: Cell::new(0),
+        }
+    }
+    fn page_count(&self) -> usize {
+        self.renderer.borrow().borrow_owner().pages().len()
+    }
+    /// Render one page as straight RGBA, reusing parsed fonts and resources between pages.
+    fn render(&self, page: usize, edge: u32) -> Result<(u32, u32, Vec<u8>), String> {
+        let mut renderer = self.renderer.borrow_mut();
+        if self.renders.get() >= RENDER_CACHE_PAGES {
+            renderer.with_dependent_mut(|_, cache| *cache = RenderCache::new());
+            self.renders.set(0);
+        }
+        self.renders.set(self.renders.get() + 1);
+        renderer.with_dependent(|pdf, cache| {
+            let p = &pdf.pages()[page];
+            let (w, h) = p.render_dimensions();
+            if !w.is_finite() || !h.is_finite() || w <= 0. || h <= 0. {
+                return Err("Invalid PDF page geometry".into());
+            }
+            let scale = edge as f32 / w.max(h);
+            let pixmap = hayro::render(
+                p,
+                cache,
+                &Default::default(),
+                &Default::default(),
+                &hayro::PixmapSettings {
+                    x_scale: scale,
+                    y_scale: scale,
+                    ..Default::default()
+                },
+            );
+            let (width, height) = (u32::from(pixmap.width()), u32::from(pixmap.height()));
+            // Hayro stores premultiplied pixels; our cache/UI contract is straight RGBA.
+            let rgba = pixmap.take_rgba8(hayro::vello_cpu::peniko::ImageAlphaType::Alpha);
+            Ok((width, height, rgba))
+        })
+    }
+}
+fn is_slide_image(path: &Path) -> bool {
+    path.extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|ext| IMAGE_EXTENSIONS.iter().any(|e| ext.eq_ignore_ascii_case(e)))
+}
+fn file_name(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
+}
+fn load_folder(
+    path: &Path,
+    load_notes: bool,
+    warnings: &mut Vec<String>,
+) -> Result<Loaded, String> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(path).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let file = entry.path();
+        if is_slide_image(&file) && entry.file_type().map_err(|e| e.to_string())?.is_file() {
+            files.push((file_name(&file), file));
+        }
+        if files.len() > MAX_PAGES {
+            return Err("Too many slides (limit 10000)".into());
+        }
+    }
+    if files.is_empty() {
+        return Err("Folder contains no supported images".into());
+    }
+    files.sort_by(|(a, _), (b, _)| natural_cmp(a, b));
+    let (names, files): (Vec<_>, Vec<_>) = files.into_iter().unzip();
+    let notes = if load_notes {
+        folder_notes(path, &files, &names, warnings)
+    } else {
+        vec![String::new(); names.len()]
+    };
+    let mut identity = Sha256::new();
+    for name in &names {
+        identity.update(name.as_bytes());
+        identity.update([0]);
+    }
+    Ok(Loaded {
+        source: Source::Images(files),
+        names,
+        notes,
+        sha256: format!("{:x}", identity.finalize()),
+    })
+}
+/// Global `notes.json`/`notes.toml`, keyed by file name, when exactly one exists.
+fn global_notes(path: &Path, warnings: &mut Vec<String>) -> BTreeMap<String, String> {
+    let json = path.join("notes.json");
+    let toml = path.join("notes.toml");
+    let result = match (json.exists(), toml.exists()) {
+        (true, true) => {
+            warnings.push("Both notes.json and notes.toml exist; using sidecars only. Remove one global notes file to select it.".into());
+            return BTreeMap::new();
+        }
+        (true, false) => {
+            text(&json).and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
+        }
+        (false, true) => text(&toml).and_then(|s| toml::from_str(&s).map_err(|e| e.to_string())),
+        (false, false) => return BTreeMap::new(),
+    };
+    result.unwrap_or_else(|e| {
+        warnings.push(format!("Global notes: {e}"));
+        BTreeMap::new()
+    })
+}
+fn folder_notes(
+    path: &Path,
+    files: &[PathBuf],
+    names: &[String],
+    warnings: &mut Vec<String>,
+) -> Vec<String> {
+    let mut global = global_notes(path, warnings);
+    let mut notes = Vec::with_capacity(names.len());
+    let mut total = 0;
+    for (file, name) in files.iter().zip(names) {
+        let sidecar = file.with_extension("txt");
+        let note = if sidecar.exists() {
+            text(&sidecar).unwrap_or_else(|e| {
+                warnings.push(format!("{name} notes: {e}"));
+                String::new()
+            })
+        } else {
+            global.remove(name).unwrap_or_default()
+        };
+        total += note.len();
+        if total > MAX_NOTES_TOTAL {
+            warnings.push("Notes exceed 8 MiB; remaining notes omitted".into());
+            break;
+        }
+        notes.push(note);
+    }
+    notes.resize(names.len(), String::new());
+    notes
+}
+fn load_pdf(path: &Path, load_notes: bool, warnings: &mut Vec<String>) -> Result<Loaded, String> {
+    let bytes = read_limited(path, MAX_FILE)?;
+    let sha256 = format!("{:x}", Sha256::digest(&bytes));
+    let pdf = Pdf::new(bytes).map_err(|e| {
+        format!("Cannot open PDF (encrypted/unsupported PDFs may need an unlocked export): {e:?}")
+    })?;
+    let count = pdf.pages().len();
+    if count == 0 || count > MAX_PAGES {
+        return Err("PDF must have 1–10000 pages".into());
+    }
+    let names = (1..=count).map(|n| format!("Slide {n}")).collect();
+    let notes = if load_notes {
+        annotation_notes(&pdf, warnings)
+    } else {
+        vec![String::new(); count]
+    };
+    let source = PdfSource::new(pdf);
+    debug_assert_eq!(source.page_count(), count);
+    Ok(Loaded {
+        source: Source::Pdf(source),
+        names,
+        notes,
+        sha256,
+    })
+}
+/// Per-page text of annotation `Contents`, bounded per page and in total.
+fn annotation_notes(pdf: &Pdf, warnings: &mut Vec<String>) -> Vec<String> {
+    let mut notes: Vec<String> = pdf
+        .pages()
+        .iter()
+        .map(|page| {
+            let mut note = String::new();
+            if let Some(annotations) = page.raw().get::<Array<'_>>(b"Annots") {
+                for annotation in annotations.iter::<Dict<'_>>() {
+                    if let Some(content) = annotation.get::<PdfString<'_>>(b"Contents") {
+                        let s = pdf_text(content);
+                        if note.len() + s.len() < MAX_NOTE {
+                            note.push_str(&s);
+                            note.push('\n');
+                        }
+                    }
+                }
+            }
+            note
+        })
+        .collect();
+    if notes.iter().map(String::len).sum::<usize>() > MAX_NOTES_TOTAL {
+        notes.fill(String::new());
+        warnings.push("PDF annotation notes exceed 8 MiB; notes omitted".into());
+    }
+    notes
+}
+fn decode_image(bytes: Vec<u8>, edge: u32) -> Result<(u32, u32, Vec<u8>), String> {
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(512 * 1024 * 1024);
+    limits.max_image_width = Some(32768);
+    limits.max_image_height = Some(32768);
+    reader.limits(limits);
+    let image = reader
+        .decode()
+        .map_err(|e| e.to_string())?
+        .resize(edge, edge, image::imageops::FilterType::Triangle)
+        .to_rgba8();
+    let (w, h) = image.dimensions();
+    Ok((w, h, image.into_raw()))
 }
 pub fn validate_frame(w: u32, h: u32, len: usize) -> Result<(), String> {
     if w == 0
@@ -397,17 +550,59 @@ pub fn validate_frame(w: u32, h: u32, len: usize) -> Result<(), String> {
         Ok(())
     }
 }
+/// Read and verify a slide artifact (raw frame v2).
 pub fn read_frame(path: &Path) -> Result<(u32, u32, Vec<u8>), String> {
-    let data = read_limited(path, (MAX_FRAME + 40) as u64)?;
-    if data.len() < 40 {
+    let overhead = FRAME_HEADER + SLIDE_CHECKSUM.len();
+    let data = read_limited(path, (MAX_FRAME + overhead) as u64)?;
+    let (width, height, rgba, _) = decode_frame(data, SLIDE_CHECKSUM)?;
+    Ok((width, height, rgba))
+}
+/// Validate a raw frame file and return its dimensions, pixels and lowercase-hex
+/// checksum. Pixels are moved out of `data` without another copy.
+pub(crate) fn decode_frame(
+    mut data: Vec<u8>,
+    checksum: FrameChecksum,
+) -> Result<(u32, u32, Vec<u8>, String), String> {
+    let overhead = FRAME_HEADER + checksum.len();
+    if data.len() < overhead {
         return Err("Truncated frame".into());
     }
-    let w = u32::from_le_bytes(data[..4].try_into().unwrap());
-    let h = u32::from_le_bytes(data[4..8].try_into().unwrap());
-    validate_frame(w, h, data.len() - 40)?;
-    let end = data.len() - 32;
-    if Sha256::digest(&data[..end]).as_slice() != &data[end..] {
+    let w = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+    let h = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
+    validate_frame(w, h, data.len() - overhead)?;
+    let end = data.len() - checksum.len();
+    let digest = checksum.digest(&data[..FRAME_HEADER], &data[FRAME_HEADER..end]);
+    if digest != data[end..] {
         return Err("Frame checksum mismatch".into());
     }
-    Ok((w, h, data[8..end].to_vec()))
+    data.truncate(end);
+    data.drain(..FRAME_HEADER);
+    Ok((w, h, data, hex(&digest)))
+}
+/// Atomically write a raw frame file and return its checksum. Only `durable` files
+/// are synced; disposable slide artifacts are verified on read instead.
+pub(crate) fn write_frame(
+    path: &Path,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    checksum: FrameChecksum,
+    durable: bool,
+) -> Result<String, String> {
+    validate_frame(width, height, rgba.len())?;
+    let mut header = [0; FRAME_HEADER];
+    header[..4].copy_from_slice(&width.to_le_bytes());
+    header[4..].copy_from_slice(&height.to_le_bytes());
+    let digest = checksum.digest(&header, rgba);
+    settings::write_atomically(path, &[&header, rgba, &digest], durable)?;
+    Ok(hex(&digest))
+}
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
 }

@@ -220,15 +220,11 @@ pub fn run() -> Result<(), String> {
                         source = Some(document::Document::open_slides(&path, cache)?);
                         source_epoch = epoch;
                     }
-                    let doc = source.as_ref().unwrap();
-                    let (frame, actual_edge, cached) =
-                        if let Some(frame) = doc.cached(page, edge)? {
-                            (frame, edge, true)
-                        } else {
-                            let actual_edge = if preview { 512.min(edge) } else { edge };
-                            (doc.render(page, actual_edge)?, actual_edge, false)
-                        };
-                    let Frame { info, rgba } = frame;
+                    let doc = source.as_ref().ok_or("No document")?;
+                    let fallback = if preview { 512.min(edge) } else { edge };
+                    let (Frame { info, rgba }, cached) =
+                        doc.cached_or_render(page, edge, fallback)?;
+                    let actual_edge = if cached { edge } else { fallback };
                     reply.edge = Some(actual_edge);
                     reply.cached = cached;
                     reply.frame = Some(info);

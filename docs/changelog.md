@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### 0.1.102
+
+- Speed up slide preparation and cache hits: slide artifacts use raw frame v2 with a
+  CRC-32 trailer instead of SHA-256 and skip fsync, PDF workers reuse Hayro's render
+  cache (bounded), and cache lookups read/hash folder images once. Measured locally:
+  warm hits 36–46 → 2–3 ms and cold renders 57–70 → 21–22 ms per 1920-pixel slide.
+  Old artifacts re-render on first use; see the
+  [review](development/code-quality-review.md) and cache contract.
+- Code quality: split document loading, share the frame codec with the blank picture,
+  remove redundant frame copies, lock-held clones, double pack parsing and per-poll
+  allocations. No behaviour change beyond cache artifact names/format.
+- Title the `--display-proof` diagnostic "Deckstride" instead of the former project name.
+
 ### 0.1.101
 
 - Import bounded, data-only language and theme ZIP packs from Preferences. Packs use

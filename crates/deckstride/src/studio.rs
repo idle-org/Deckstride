@@ -1272,7 +1272,7 @@ impl Studio {
                                 snapshot.notes.get(editor.page).cloned().unwrap_or_default();
                             editor.saved_text = editor.text.clone();
                             if let Some(deck) = &mut self.deck {
-                                deck.notes = snapshot.notes.clone();
+                                deck.notes.clone_from(&snapshot.notes);
                             }
                             editor.snapshot = Some(snapshot);
                             self.notes_edited = true;
@@ -1569,33 +1569,32 @@ impl Studio {
                 self.schedule(page, self.target_edge, true);
             }
             if !self.bg_busy {
-                let mut jobs = vec![];
-                for page in [self.requested + 1, self.requested.saturating_sub(1)] {
-                    if page < self.count() {
-                        jobs.push((page, self.target_edge));
-                    }
-                }
-                // Prepare the entire show, not just the currently visible neighbourhood.
-                if self.prepared.len() < self.count() {
-                    jobs.retain(|(p, _)| !self.prepared.contains(p));
-                    jobs.extend(
-                        (0..self.count())
-                            .filter(|p| !self.prepared.contains(p))
-                            .map(|p| (p, self.target_edge)),
-                    );
-                } else {
-                    if self.browser_open {
-                        jobs.extend(self.visible_thumbs.iter().map(|p| (*p, self.target_edge)));
-                    }
-                    // Refill available RAM after navigation or a budget increase.
-                    jobs.extend((0..self.count()).map(|p| (p, self.target_edge)));
-                }
-                if let Some((page, edge)) = jobs.into_iter().find(|key| {
-                    !self.frames.contains_key(key)
-                        && Some(*key) != self.fg_job
-                        && !self.failed.contains(key)
-                        && key.0 != self.requested
-                }) {
+                let count = self.count();
+                let edge = self.target_edge;
+                // Prepare the entire show, not just the currently visible neighbourhood;
+                // once prepared, refill RAM after navigation or a budget increase.
+                let preparing = self.prepared.len() < count;
+                let neighbours = [self.requested + 1, self.requested.saturating_sub(1)]
+                    .into_iter()
+                    .filter(|&p| p < count);
+                let thumbs = self
+                    .visible_thumbs
+                    .iter()
+                    .copied()
+                    .filter(|_| !preparing && self.browser_open);
+                // Lazy search: no per-poll allocation proportional to the deck size.
+                let next = neighbours
+                    .chain(thumbs)
+                    .chain(0..count)
+                    .filter(|p| !preparing || !self.prepared.contains(p))
+                    .map(|p| (p, edge))
+                    .find(|key| {
+                        !self.frames.contains_key(key)
+                            && Some(*key) != self.fg_job
+                            && !self.failed.contains(key)
+                            && key.0 != self.requested
+                    });
+                if let Some((page, edge)) = next {
                     self.schedule(page, edge, false);
                 }
             }
@@ -1672,23 +1671,27 @@ impl Studio {
             self.new_output = true;
         }
         self.ram_blocked = false;
-        let request = Request::Render {
-            epoch: self.generation,
-            path: self.deck.as_ref().unwrap().path.clone(),
-            cache: self.cache_path.clone(),
-            page,
-            edge,
+        let Some(deck) = &self.deck else {
+            return;
         };
+        let (epoch, path, cache) = (self.generation, deck.path.clone(), self.cache_path.clone());
+        // A missing requested slide first gets a fast low-resolution preview.
         let request = if foreground && page == self.requested && self.frame(page).is_none() {
             Request::Preview {
-                epoch: self.generation,
-                path: self.deck.as_ref().unwrap().path.clone(),
-                cache: self.cache_path.clone(),
+                epoch,
+                path,
+                cache,
                 page,
                 edge,
             }
         } else {
-            request
+            Request::Render {
+                epoch,
+                path,
+                cache,
+                page,
+                edge,
+            }
         };
         let bridge = if foreground { &self.fg } else { &self.bg };
         if bridge.submit(

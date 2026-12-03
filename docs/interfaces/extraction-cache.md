@@ -90,7 +90,8 @@ without a deck and use manual expunge.
 
 The scan is fixed to project/source-hash directories, never follows discovered
 symlinks, and caps traversal at 200000 entries before deletion. It deletes only known
-page/edge `hayro09` and `hayro09-straight` RGBA files and extraction manifests;
+page/edge `hayro09`, `hayro09-straight`, `hayro09-crc32` and `hayro09-straight-crc32`
+RGBA files and extraction manifests;
 unknown files and temporary files are retained. Total bytes count all regular files
 at the artifact level, including unknown files, but exclude filesystem overhead and
 empty lease files. Unknown files or protected decks can prevent reaching the target.
@@ -99,3 +100,29 @@ directories are removed when possible; project/lease directories remain. Image a
 manifest deletion is individually recoverable: missing artifacts regenerate.
 Source documents, notes sidecars and settings are outside cleanup scope. A full or
 unwritable disk still reports an explicit error; a memory-only fallback is pending.
+
+## Raw frame v2 — 0.1.102
+
+Slide artifacts now use raw frame v2 under new artifact keys `hayro09-straight-crc32`
+(PDF) and `hayro09-crc32` (folder images), e.g. `0-1920-hayro09-straight-crc32.rgba`.
+The layout is the v1 header and straight RGBA8 pixels followed by a **4-byte
+little-endian CRC-32 (IEEE)** over header+pixels instead of the 32-byte SHA-256.
+Dimension, length and pixel limits are unchanged; a v2 file is exactly
+`8 + width×height×4 + 4` bytes. Readers validate dimensions, length and CRC before
+displaying; any mismatch regenerates the artifact from the verified source.
+
+Rationale: artifacts are disposable and only need detection of truncation and
+accidental damage. Anyone able to write the cache could recompute either checksum,
+so SHA-256 added no protection, yet on CPUs without SHA instructions it dominated warm
+reads (≈34 ms per 1920-pixel frame vs ≈0.5 ms for CRC-32 on an i5-8500). Source
+identity (PDF SHA-256, per-image SHA-256) and the `slides-v1` namespace are unchanged.
+
+Migration: v2 readers never open v1 files because the artifact key differs; v1 slides
+are re-rendered on first use and v1 files expire through normal cleanup, which still
+recognizes both generations. Older application versions ignore v2 files. Extraction
+manifests stay at version 1; their `artifact` field names the v2 basename.
+
+Slide artifact and manifest writes remain atomic (temporary file + rename) but are no
+longer synced to disk: a crash can only lose or truncate a disposable artifact, which
+the length/CRC check detects. Settings, notes sidecars and the managed blank picture
+still sync before replacing. The blank picture keeps its SHA-256 v1 frame layout.

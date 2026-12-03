@@ -132,3 +132,74 @@ fn fast_open_defers_notes_and_versioned_examples_are_valid() {
     assert_eq!(manifest["version"], 1);
     assert_eq!(manifest["width"], 1280);
 }
+
+#[test]
+fn reused_pdf_render_cache_matches_fresh_rendering_across_resets() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.pdf");
+    common::pdf(&path);
+    let shared = Document::open_slides(&path, temp.path().join("shared")).unwrap();
+    // Distinct edges force real renders, crossing the periodic cache reset.
+    let renders: Vec<_> = (0..40)
+        .map(|i| shared.render(i % 2, 160 + i as u32).unwrap())
+        .collect();
+    for (i, frame) in renders.iter().enumerate().step_by(13) {
+        let fresh = Document::open_slides(&path, temp.path().join(format!("fresh{i}"))).unwrap();
+        let expected = fresh.render(i % 2, 160 + i as u32).unwrap();
+        assert_eq!(
+            (frame.info.width, frame.info.height),
+            (expected.info.width, expected.info.height)
+        );
+        assert_eq!(frame.rgba, expected.rgba, "render {i} differs");
+    }
+}
+
+#[test]
+fn cached_or_render_previews_then_reports_exact_hits() {
+    let temp = tempfile::tempdir().unwrap();
+    common::image(&temp.path().join("slide.png"), [0, 0, 255, 255]);
+    let doc = Document::open_slides(temp.path(), temp.path().join("cache")).unwrap();
+    assert!(doc.cached(0, 1024).unwrap().is_none());
+    let (preview, hit) = doc.cached_or_render(0, 1024, 320).unwrap();
+    assert!(!hit);
+    assert_eq!(preview.info.width.max(preview.info.height), 320);
+    assert!(doc.cached(0, 1024).unwrap().is_none());
+    let (again, hit) = doc.cached_or_render(0, 1024, 320).unwrap();
+    assert!(!hit, "a reused preview is not an exact hit");
+    assert_eq!(again.rgba, preview.rgba);
+    let full = doc.render(0, 1024).unwrap();
+    let (exact, hit) = doc.cached_or_render(0, 1024, 320).unwrap();
+    assert!(hit);
+    assert_eq!(exact.rgba, full.rgba);
+    assert_eq!(read_frame(&exact.info.path).unwrap().2, full.rgba);
+    assert!(doc.cached_or_render(1, 1024, 320).is_err());
+}
+
+#[test]
+fn slide_artifacts_use_the_documented_raw_frame_v2_layout() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("sample.pdf");
+    common::pdf(&path);
+    let doc = Document::open_slides(&path, temp.path().join("cache")).unwrap();
+    let frame = doc.render(1, 320).unwrap();
+    let name = frame.info.path.file_name().unwrap().to_string_lossy();
+    assert_eq!(name, "1-320-hayro09-straight-crc32.rgba");
+    let bytes = std::fs::read(&frame.info.path).unwrap();
+    let (w, h) = (frame.info.width as usize, frame.info.height as usize);
+    assert_eq!(bytes.len(), 8 + w * h * 4 + 4);
+    assert_eq!(&bytes[..4], &frame.info.width.to_le_bytes());
+    assert_eq!(&bytes[4..8], &frame.info.height.to_le_bytes());
+    assert_eq!(&bytes[8..bytes.len() - 4], frame.rgba.as_slice());
+    let crc = crc32fast::hash(&bytes[..bytes.len() - 4]);
+    assert_eq!(&bytes[bytes.len() - 4..], &crc.to_le_bytes());
+    // Truncation and a damaged trailer are both rejected, then regenerated.
+    std::fs::write(&frame.info.path, &bytes[..bytes.len() - 1]).unwrap();
+    assert!(read_frame(&frame.info.path).is_err());
+    let mut damaged = bytes.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    std::fs::write(&frame.info.path, damaged).unwrap();
+    assert!(read_frame(&frame.info.path).is_err());
+    assert!(doc.cached(1, 320).unwrap().is_none());
+    assert_eq!(doc.render(1, 320).unwrap().rgba, frame.rgba);
+    assert_eq!(std::fs::read(&frame.info.path).unwrap(), bytes);
+}

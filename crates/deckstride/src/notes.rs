@@ -74,16 +74,21 @@ fn read(path: &Path) -> Result<Option<(NotesFile, Vec<u8>)>, String> {
 /// Named sidecar entries override extracted notes, including explicitly empty entries.
 pub fn overlay(source: &Path, names: &[String], notes: &mut [String]) -> Result<(), String> {
     if let Some((file, _)) = read(&sidecar_path(source))? {
-        let mut merged = notes.to_vec();
-        for (key, note) in keys(source, names).iter().zip(&mut merged) {
-            if let Some(value) = file.notes.get(key) {
-                *note = value.clone();
-            }
-        }
-        if merged.iter().map(String::len).sum::<usize>() > MAX_TEXT {
+        let keys = keys(source, names);
+        // Check the merged size first so a rejected sidecar leaves `notes` untouched.
+        let merged_len: usize = keys
+            .iter()
+            .zip(notes.iter())
+            .map(|(key, note)| file.notes.get(key).map_or(note.len(), String::len))
+            .sum();
+        if merged_len > MAX_TEXT {
             return Err("Combined notes exceed 8 MiB".into());
         }
-        notes.clone_from_slice(&merged);
+        for (key, note) in keys.iter().zip(notes.iter_mut()) {
+            if let Some(value) = file.notes.get(key) {
+                note.clone_from(value);
+            }
+        }
     }
     Ok(())
 }
@@ -176,11 +181,11 @@ pub fn save(
     if revision(&previous) != expected_revision {
         return Err("Notes changed on disk. Copy your edits, then reload before saving.".into());
     }
-    info.notes[page] = text.clone();
+    info.notes[page].clone_from(&text);
     if info.notes.iter().map(String::len).sum::<usize>() > MAX_TEXT {
         return Err("Combined notes exceed 8 MiB; changes were not saved.".into());
     }
-    file.notes.insert(key, text.clone());
+    file.notes.insert(key, text);
     let bytes = bytes(&file)?;
     let temp = temporary(&path, &bytes)?;
     let (_, latest) = read(&path)?.ok_or("Notes file was removed while saving")?;

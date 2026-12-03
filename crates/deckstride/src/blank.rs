@@ -1,9 +1,8 @@
 //! Bounded, worker-only preparation of the optional blank-screen picture.
 use crate::{
-    document::{Frame, FrameInfo},
+    document::{Frame, FrameChecksum, FrameInfo},
     worker::{Bridge, Request},
 };
-use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -33,38 +32,32 @@ pub fn prepare(source: Option<&Path>, path: &Path) -> Result<Frame, String> {
             image
         }
         .to_rgba8();
-        let mut data = Vec::with_capacity(image.len() + 40);
-        data.extend(image.width().to_le_bytes());
-        data.extend(image.height().to_le_bytes());
-        data.extend(image.as_raw());
-        data.extend(Sha256::digest(&data));
-        crate::settings::atomic_write(path, &data)?;
+        let (width, height) = image.dimensions();
+        let rgba = image.into_raw();
+        // The managed copy outlives its source, so it is synced like settings.
+        let sha256 =
+            crate::document::write_frame(path, width, height, &rgba, FrameChecksum::Sha256, true)?;
+        return Ok(frame(path, width, height, rgba, sha256));
     }
     let data = crate::document::read_limited(path, (MAX_RGBA + 40) as u64)?;
-    if data.len() < 40 {
-        return Err("Truncated blank picture".into());
-    }
-    let width = u32::from_le_bytes(data[..4].try_into().unwrap());
-    let height = u32::from_le_bytes(data[4..8].try_into().unwrap());
-    crate::document::validate_frame(width, height, data.len() - 40)?;
+    let (width, height, rgba, sha256) = crate::document::decode_frame(data, FrameChecksum::Sha256)
+        .map_err(|e| format!("Blank picture: {e}"))?;
     if width > EDGE || height > EDGE {
         return Err("Blank picture exceeds 2048 pixels per edge".into());
     }
-    let end = data.len() - 32;
-    let hash = Sha256::digest(&data[..end]);
-    if hash.as_slice() != &data[end..] {
-        return Err("Blank picture checksum mismatch".into());
-    }
-    Ok(Frame {
+    Ok(frame(path, width, height, rgba, sha256))
+}
+fn frame(path: &Path, width: u32, height: u32, rgba: Vec<u8>, sha256: String) -> Frame {
+    Frame {
         info: FrameInfo {
             page: 0,
             width,
             height,
             path: path.into(),
-            sha256: format!("{hash:x}"),
+            sha256,
         },
-        rgba: data[8..end].to_vec(),
-    })
+        rgba,
+    }
 }
 
 /// Output-side loading is independent of slide reads and never reports a picture as a slide.

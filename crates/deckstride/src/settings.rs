@@ -495,14 +495,26 @@ pub fn write(path: &Path, settings: &Settings) -> Result<(), String> {
             .as_bytes(),
     )
 }
+/// Durably replace `path`: the temporary file is synced before the atomic rename.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    write_atomically(path, &[bytes], true)
+}
+/// Atomically replace `path` with the concatenated `parts`, avoiding a joined copy.
+///
+/// `durable` syncs file contents before the rename. Disposable, checksummed cache
+/// artifacts skip it: a crash can only lose or truncate them, which readers detect
+/// and regenerate, while syncing would add disk latency to every rendered slide.
+pub(crate) fn write_atomically(path: &Path, parts: &[&[u8]], durable: bool) -> Result<(), String> {
     use std::io::Write;
     let dir = path.parent().ok_or("No parent directory")?;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
-    file.write_all(bytes)
-        .and_then(|_| file.as_file().sync_all())
-        .map_err(|e| e.to_string())?;
+    for part in parts {
+        file.write_all(part).map_err(|e| e.to_string())?;
+    }
+    if durable {
+        file.as_file().sync_all().map_err(|e| e.to_string())?;
+    }
     file.persist(path).map_err(|e| e.to_string())?;
     Ok(())
 }
