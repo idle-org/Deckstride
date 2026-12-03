@@ -421,6 +421,12 @@ impl NativeWindow {
                 self.applied_language = Some(s.settings.language);
                 self.applied_language_pack = Some(s.settings.language_pack.clone());
             }
+        } else if self.applied_language.is_none()
+            && let Some(language) = OUTPUT_LANGUAGE.get()
+        {
+            // Output host: apply the language read once at startup, then never again.
+            crate::localization::apply_selected(&self.ctx, language, None);
+            self.applied_language = Some(*language);
         }
         let input = self.input.take_egui_input(&self.window);
         let role = self.role;
@@ -2018,7 +2024,22 @@ pub fn run(options: crate::poc::Options, path: Option<std::path::PathBuf>) -> Re
     }
     Ok(())
 }
+/// Interface language of the output host, read once at its startup.
+static OUTPUT_LANGUAGE: std::sync::OnceLock<crate::localization::Language> =
+    std::sync::OnceLock::new();
+
 pub fn run_output() -> Result<(), Failure> {
+    // Output windows only show a few display-recovery controls. Read the operator's
+    // built-in language once, off the event loop; until it arrives (or if settings
+    // are unreadable) they stay in English. Later changes apply after a restart, and
+    // language packs are not loaded here.
+    std::thread::spawn(|| {
+        let language = crate::settings::paths()
+            .and_then(|(path, _)| crate::settings::read(&path))
+            .map(|settings| settings.language)
+            .unwrap_or_default();
+        let _ = OUTPUT_LANGUAGE.set(language);
+    });
     let (tx, commands) = mpsc::sync_channel(4);
     std::thread::spawn(move || {
         let mut stdin = std::io::stdin().lock();

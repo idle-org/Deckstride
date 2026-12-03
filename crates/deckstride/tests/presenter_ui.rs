@@ -2633,3 +2633,35 @@ fn whole_menu_is_visible_when_the_screen_has_room() {
         assert!(visible, "{item} must be visible without scrolling the menu");
     }
 }
+
+#[test]
+fn output_display_recovery_controls_follow_the_applied_language() {
+    fn texts(shape: &egui::Shape, found: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(label) => found.push(label.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, found)),
+            _ => {}
+        }
+    }
+    let ctx = Context::default();
+    deckstride::localization::apply_selected(&ctx, &deckstride::localization::Language::Fr, None);
+    let mut output = None;
+    for _ in 0..3 {
+        output = Some(ctx.run_ui(input(Vec2::new(1280., 720.)), |ui| {
+            presenter_ui::output_display_recovery(ui, false, true);
+        }));
+    }
+    let mut found = vec![];
+    for shape in &output.unwrap().shapes {
+        texts(&shape.shape, &mut found);
+    }
+    assert!(
+        found
+            .iter()
+            .any(|text| text == "Conserver ces réglages d’écran ?")
+    );
+    assert!(
+        !found.iter().any(|text| text == "Keep changes"),
+        "{found:?}"
+    );
+}

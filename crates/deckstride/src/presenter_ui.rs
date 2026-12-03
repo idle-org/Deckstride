@@ -3372,24 +3372,31 @@ pub fn output_display_recovery(
             egui::Sense::click(),
         )
         .context_menu(|ui| {
-            if ui.button("Swap Presenter and Slides screens…").clicked() {
+            if ui
+                .button(tr(ui.ctx(), "Swap Presenter and Slides screens…"))
+                .clicked()
+            {
                 action = Some(DisplayAction::Swap);
                 ui.close();
             }
         });
     }
     if trial {
-        egui::Window::new("Keep these display settings?")
+        let locale = ui.ctx().clone();
+        egui::Window::new(tr(&locale, "Keep these display settings?"))
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .collapsible(false)
             .resizable(false)
             .show(ui.ctx(), |ui| {
-                ui.label("Automatically reverts after 15 seconds. Escape to revert.");
+                ui.label(tr(
+                    &locale,
+                    "Automatically reverts after 15 seconds. Escape to revert.",
+                ));
                 ui.horizontal(|ui| {
-                    if ui.button("Keep changes").clicked() {
+                    if ui.button(tr(&locale, "Keep changes")).clicked() {
                         action = Some(DisplayAction::Keep);
                     }
-                    if ui.button("Revert now").clicked() {
+                    if ui.button(tr(&locale, "Revert now")).clicked() {
                         action = Some(DisplayAction::Revert);
                     }
                 });

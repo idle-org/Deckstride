@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 0.5.1
+
+- Translate the display-recovery controls shown on Slides windows (the startup
+  **Swap Presenter and Slides screens…** item and the **Keep these display
+  settings?** prompt). The output process now reads the built-in interface language
+  once at startup on a background thread and applies it when each window first
+  draws; there is no per-frame or protocol cost. Until it is read, and if settings
+  are unreadable, these controls stay in English. Language changes reach them after
+  a restart, and language packs are not loaded by the output process.
+
 ### 0.5.0
 
 - Add **Menu → Open recent** with the last 10 successfully opened PDFs and picture
