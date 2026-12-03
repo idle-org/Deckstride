@@ -97,8 +97,11 @@ tests and migrations or clear unsupported-version errors. Native versioned setti
 
 Inspect Git status first and preserve unrelated edits. Keep README concise; detailed
 plans and acceptance records belong in docs. Update `docs/changelog.md` for each
-subject and bump the workspace patch once per completed subject (initial bootstrap
-is 0.1.0); keep Cargo.lock synchronized. Keep credentials, PDFs supplied for private
+subject and bump the workspace version once per completed subject: the minor version
+(patch reset to 0) for new features, user-visible behavior or persistent-format
+changes; the patch version for fixes, documentation and internal cleanup. Keep patch
+series short: once a patch would exceed 9, bump the minor instead. Keep
+Cargo.lock synchronized. Keep credentials, PDFs supplied for private
 shows, generated binaries and caches out of Git. Every completed task changing files
 ends with a descriptive commit; stage only task-owned changes. Report validation,
 limitations and the commit hash. Push only when requested.

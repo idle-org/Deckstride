@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### 0.2.0
+
+- Change the versioning rule: each feature, user-visible behavior or
+  persistent-format subject bumps the minor version (resetting the patch), while
+  fixes, documentation and internal cleanup bump the patch, and a patch series never
+  exceeds 9. 0.2.0 starts this scheme and covers the performance and cleanup work
+  of 0.1.103–0.1.110 below (adaptive preview, parallel preparation, output texture
+  reuse, faster folder images, catalogs, refactoring, tests and lints).
+
 ### 0.1.110
 
 - Adopt 15 pedantic Clippy lints workspace-wide (enforced by the existing
