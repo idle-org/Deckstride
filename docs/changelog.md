@@ -9,6 +9,8 @@
   calls, which a Clippy auto-fix introduced in 0.1.110 but which are unstable before
   that toolchain and broke the macOS release build. Clippy now applies its
   version-aware lints, including `incompatible_msrv`, against 1.93.
+- Publish the five-target 0.2.3 release; see the
+  [release notes](development/release-notes/v0.2.3.md).
 
 ### 0.2.2
 
