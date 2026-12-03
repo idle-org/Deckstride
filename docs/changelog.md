@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 0.1.106
+
+- Scale picture-folder slides and the blank picture with SIMD bilinear resizing
+  (`fast_image_resize`, MIT OR Apache-2.0) instead of `image`'s triangle filter. Cold
+  1920-pixel slides from a 24-megapixel JPEG took 199 ms instead of 442 ms, and from
+  an 8-megapixel JPEG 153 ms instead of 278 ms. Translucent images are resized with
+  premultiplied alpha, avoiding dark fringes. Opaque images resize as RGB. Cached
+  folder slides stay valid; new renders may differ from old ones by filter rounding.
+  A DCT-scaled JPEG decoder was measured and rejected: it saved only ≈40 ms more.
+
 ### 0.1.105
 
 - Keep slide textures on the Slides window across slide changes instead of clearing
