@@ -31,8 +31,11 @@ allows bounded shutdown outside the UI loop. Reconnection to an orphan is pendin
 
 Preview requests first check the verified target-resolution artifact, falling back to
 512 only on a miss. Replies identify the actual requested render edge and cache-hit
-status. The two workers prepare the remaining deck concurrently with foreground
-navigation able to supersede outstanding work.
+status. The foreground worker and background lanes prepare the remaining deck
+concurrently with foreground navigation able to supersede outstanding work. Since
+0.1.104 there are `clamp(logical CPUs / 2, 1, 4)` background lanes, each a separate
+supervised worker with one outstanding `Render` and its own copy of the document; lane
+0 also serves `Notes`. Lanes never share a `(page, edge)` job.
 
 HostState now carries a document/resolution generation, decoded RAM budget and the
 currently resident target-frame preload list. Since 0.1.19 the host mirrors this

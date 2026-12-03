@@ -35,7 +35,8 @@ claim GPU-level throughput at every resolution.
 
 0.1.13 replaces neighbour-only caching with whole-deck preparation and RAM residency.
 A cold 512-pixel preview precedes screen-sized frames; warm verified full-size cache
-hits skip that preview. Two workers fill the complete deck, and the independent
+hits skip that preview. The foreground worker and background lanes (half the logical
+CPUs, 1–4, since 0.1.104) fill the complete deck, and the independent
 output acknowledges its own complete RAM buffer before READY. Small-screen outputs
 share the largest screen-sized variant (4096-pixel cap). Progress, cache reuse, RAM
 usage, approximate ETA and memory-pressure pause are explicit in the presenter.

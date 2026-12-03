@@ -60,7 +60,9 @@ key. The disk schema remains v1; prior artifacts at matching resolutions remain 
 When the deck fits, the entire decoded deck is retained in presenter and output RAM.
 As of 0.1.19, reaching `buffer_mib` evicts distant non-active frames and continues
 processing the rest of the deck. Requested/displayed slides are protected; foreground
-navigation takes priority. Render reservations still bound presenter admissions.
+navigation takes priority. Render reservations still bound presenter admissions: one
+frame for the new job and each job in flight, plus a free foreground slot when admitting
+background work, so a tight budget runs fewer background lanes instead of blocking.
 Processed-slide progress is independent of RAM residency: an evicted slide remains
 prepared on disk and reloads through a worker on demand. Once all slides are processed,
 background prefetch improves locality without endlessly exchanging distant slides.

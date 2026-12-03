@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### 0.1.104
+
+- Prepare decks in parallel: background rendering uses half the logical CPUs (1–4
+  supervised worker lanes) instead of one worker, never sharing a slide job. On a
+  6-CPU machine a 322-slide deck was fully prepared in 2.14 s instead of 3.69 s and a
+  43-slide deck in 0.35 s instead of 0.58 s, with unchanged first-slide latency. RAM
+  admission reserves a frame per job in flight plus a free foreground slot, so tight
+  budgets run fewer lanes rather than blocking; each lane holds its own document copy.
+
 ### 0.1.103
 
 - Decide per machine whether a cold first slide is shown as a quick 512-pixel preview.

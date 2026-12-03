@@ -12,6 +12,37 @@ use std::{
 };
 /// `cache_io` completion tag of preview calibration (cleanup uses 0).
 const CALIBRATION_TAG: u64 = 1;
+/// Upper bound on parallel background render workers (each holds its own document).
+const MAX_BACKGROUND_LANES: usize = 4;
+
+/// Background render workers for `logical_cpus`: half of them, from one to four.
+/// On a 6-CPU i5-8500, preparing a 322-slide deck took 3.69 s with one lane, 2.14 s
+/// with three and 1.93 s with four, while more lanes began to delay the first slide.
+pub fn background_lanes(logical_cpus: usize) -> usize {
+    (logical_cpus / 2).clamp(1, MAX_BACKGROUND_LANES)
+}
+/// One supervised background render worker and its in-flight `(page, edge)` job.
+pub struct Lane {
+    pub bridge: Bridge,
+    busy: bool,
+    job: Option<(usize, u32)>,
+}
+impl Lane {
+    fn new(program: &std::path::Path) -> Self {
+        Self {
+            bridge: Bridge::with_program(Duration::from_secs(30), program.to_owned()),
+            busy: false,
+            job: None,
+        }
+    }
+    fn pool(program: &std::path::Path) -> Vec<Self> {
+        // Read once per open: a cheap affinity query, not a disk or IPC wait.
+        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+        (0..background_lanes(cpus))
+            .map(|_| Self::new(program))
+            .collect()
+    }
+}
 #[derive(Clone, Debug)]
 pub struct Monitor {
     pub id: String,
@@ -168,15 +199,14 @@ pub struct Studio {
     autoplay_deadline: Option<Instant>,
     autoplay_finished: bool,
     pub fg: Bridge,
-    pub bg: Bridge,
+    /// Background render lanes; lane 0 also loads notes.
+    pub bg: Vec<Lane>,
     pub io: Bridge,
     pub dialog: Bridge,
     pub dialog_busy: bool,
     pub dialog_owner: Option<isize>,
     fg_busy: bool,
-    bg_busy: bool,
     fg_job: Option<(usize, u32)>,
-    bg_job: Option<(usize, u32)>,
     notes_pending: bool,
     pending_open: Option<PathBuf>,
     pending_save: bool,
@@ -307,15 +337,13 @@ impl Studio {
             autoplay_deadline: None,
             autoplay_finished: false,
             fg: Bridge::with_program(Duration::from_secs(30), worker_program.clone()),
-            bg: Bridge::with_program(Duration::from_secs(30), worker_program.clone()),
+            bg: Lane::pool(&worker_program),
             io,
             dialog: Bridge::with_program(Duration::from_secs(300), worker_program.clone()),
             dialog_busy: false,
             dialog_owner: None,
             fg_busy: false,
-            bg_busy: false,
             fg_job: None,
-            bg_job: None,
             notes_pending: false,
             pending_open: None,
             pending_save: false,
@@ -362,7 +390,10 @@ impl Studio {
         if self.frame(page).is_some() {
             SlideLoadState::Ready
         } else if self.fg_job.is_some_and(|(job, _)| job == page)
-            || self.bg_job.is_some_and(|(job, _)| job == page)
+            || self
+                .bg
+                .iter()
+                .any(|lane| lane.job.is_some_and(|(job, _)| job == page))
         {
             SlideLoadState::Preparing
         } else if self.failed.contains(&(page, self.target_edge)) {
@@ -1394,22 +1425,25 @@ impl Studio {
                 Err(e) => self.status = e,
             }
         }
-        for foreground in [true, false] {
+        for source in std::iter::once(None).chain((0..self.bg.len()).map(Some)) {
+            let foreground = source.is_none();
             loop {
-                let received = if foreground {
-                    self.fg.rx.try_recv()
-                } else {
-                    self.bg.rx.try_recv()
+                let received = match source {
+                    None => self.fg.rx.try_recv(),
+                    Some(lane) => self.bg[lane].bridge.rx.try_recv(),
                 };
                 let Ok(c) = received else {
                     break;
                 };
-                if foreground {
-                    self.fg_busy = false;
-                    self.fg_job = None;
-                } else {
-                    self.bg_busy = false;
-                    self.bg_job = None;
+                match source {
+                    None => {
+                        self.fg_busy = false;
+                        self.fg_job = None;
+                    }
+                    Some(lane) => {
+                        self.bg[lane].busy = false;
+                        self.bg[lane].job = None;
+                    }
                 }
                 if c.generation != self.generation {
                     continue;
@@ -1442,12 +1476,8 @@ impl Studio {
                                 continue;
                             }
                             self.loading = false;
-                            self.bg = Bridge::with_program(
-                                Duration::from_secs(30),
-                                self.worker_program.clone(),
-                            );
-                            self.bg_busy = false;
-                            self.bg_job = None;
+                            // Fresh lanes drop stale queued jobs of the previous document.
+                            self.bg = Lane::pool(&self.worker_program);
                             self.notes_loading = false;
                             self.notes_pending = true;
                             self.notes_edited = false;
@@ -1553,13 +1583,13 @@ impl Studio {
                 if !self.frames.contains_key(&(self.requested, edge))
                     && !self.failed.contains(&(self.requested, edge))
                 {
-                    self.schedule(self.requested, edge, true);
+                    self.schedule(self.requested, edge, None);
                 }
             }
-            if !self.bg_busy
+            if !self.bg[0].busy
                 && self.notes_pending
                 && self.full_frame(self.requested).is_some()
-                && self.bg.submit(
+                && self.bg[0].bridge.submit(
                     self.generation,
                     u64::MAX,
                     Request::Notes {
@@ -1570,7 +1600,7 @@ impl Studio {
             {
                 self.notes_pending = false;
                 self.notes_loading = true;
-                self.bg_busy = true;
+                self.bg[0].busy = true;
             }
             // Use spare foreground capacity to prepare the tail while background fills forward.
             // Interactive navigation still cancels/supersedes this work immediately.
@@ -1580,12 +1610,15 @@ impl Studio {
                     let key = (*p, self.target_edge);
                     !self.prepared.contains(p)
                         && !self.failed.contains(&key)
-                        && Some(key) != self.bg_job
+                        && !self.bg.iter().any(|lane| lane.job == Some(key))
                 })
             {
-                self.schedule(page, self.target_edge, true);
+                self.schedule(page, self.target_edge, None);
             }
-            if !self.bg_busy {
+            for lane in 0..self.bg.len() {
+                if self.bg[lane].busy {
+                    continue;
+                }
                 let count = self.count();
                 let edge = self.target_edge;
                 // Prepare the entire show, not just the currently visible neighbourhood;
@@ -1608,11 +1641,17 @@ impl Studio {
                     .find(|key| {
                         !self.frames.contains_key(key)
                             && Some(*key) != self.fg_job
+                            && !self.bg.iter().any(|lane| lane.job == Some(*key))
                             && !self.failed.contains(key)
                             && key.0 != self.requested
                     });
-                if let Some((page, edge)) = next {
-                    self.schedule(page, edge, false);
+                let Some((page, edge)) = next else {
+                    break;
+                };
+                self.schedule(page, edge, Some(lane));
+                if !self.bg[lane].busy {
+                    // Submission refused (RAM pressure or full queue): retry next poll.
+                    break;
                 }
             }
         }
@@ -1669,7 +1708,7 @@ impl Studio {
             && self.open_path.is_none()
             && self.pending_open.is_none()
             && !self.fg_busy
-            && !self.bg_busy
+            && self.bg.iter().all(|lane| !lane.busy)
             && !self.notes_pending
             && !self.notes_loading
             && self.prepared.len() == self.count()
@@ -1678,9 +1717,15 @@ impl Studio {
         }
         self.poll_autoplay_at(Instant::now());
     }
-    fn schedule(&mut self, page: usize, edge: u32, foreground: bool) {
-        // Reserve both worker slots before admission, including progressive previews.
-        let reserve = 2 * edge as usize * edge as usize * 4;
+    /// Submit a render to the foreground worker (`lane` None) or a background lane.
+    fn schedule(&mut self, page: usize, edge: u32, lane: Option<usize>) {
+        let foreground = lane.is_none();
+        // Reserve this job, every job in flight and, for background work, a free
+        // foreground slot: tight budgets run fewer lanes instead of blocking navigation.
+        let in_flight =
+            usize::from(self.fg_busy && !foreground) + self.bg.iter().filter(|l| l.busy).count();
+        let reserve =
+            (1 + in_flight + usize::from(!foreground)) * edge as usize * edge as usize * 4;
         let limit = self.settings.buffer_mib as usize * 1024 * 1024;
         while self.buffer_bytes().saturating_add(reserve) > limit {
             let victim = self
@@ -1731,18 +1776,24 @@ impl Studio {
                 edge,
             }
         };
-        let bridge = if foreground { &self.fg } else { &self.bg };
+        let bridge = match lane {
+            None => &self.fg,
+            Some(lane) => &self.bg[lane].bridge,
+        };
         if bridge.submit(
             self.generation,
             ((page as u64) << 32) | u64::from(edge),
             request,
         ) {
-            if foreground {
-                self.fg_busy = true;
-                self.fg_job = Some((page, edge));
-            } else {
-                self.bg_busy = true;
-                self.bg_job = Some((page, edge));
+            match lane {
+                None => {
+                    self.fg_busy = true;
+                    self.fg_job = Some((page, edge));
+                }
+                Some(lane) => {
+                    self.bg[lane].busy = true;
+                    self.bg[lane].job = Some((page, edge));
+                }
             }
         }
     }
@@ -1791,7 +1842,7 @@ impl Studio {
         let reserved: usize = self
             .fg_job
             .iter()
-            .chain(self.bg_job.iter())
+            .chain(self.bg.iter().filter_map(|lane| lane.job.as_ref()))
             .map(|(_, edge)| *edge as usize * *edge as usize * 4)
             .sum();
         let limit = (self.settings.buffer_mib as usize * 1024 * 1024).saturating_sub(reserved);
@@ -2041,6 +2092,56 @@ mod tests {
     }
 
     #[test]
+    fn background_lanes_scale_with_cpus_within_bounds() {
+        assert_eq!(background_lanes(0), 1);
+        assert_eq!(background_lanes(1), 1);
+        assert_eq!(background_lanes(2), 1);
+        assert_eq!(background_lanes(6), 3);
+        assert_eq!(background_lanes(8), 4);
+        assert_eq!(background_lanes(64), MAX_BACKGROUND_LANES);
+    }
+    #[test]
+    fn idle_lanes_prepare_distinct_slides_in_parallel() {
+        let mut s = Studio::new(true, None);
+        s.bg = (0..3).map(|_| Lane::new(&s.worker_program)).collect();
+        s.deck = Some(DeckInfo {
+            path: "test.pdf".into(),
+            key: "test".into(),
+            title: "Test".into(),
+            names: vec![String::new(); 20],
+            notes: vec![],
+            warnings: vec![],
+            source_id: String::new(),
+        });
+        // Keep the foreground occupied so only background lanes are scheduled.
+        s.fg_busy = true;
+        s.fg_job = Some((0, s.target_edge));
+        s.poll();
+        let jobs: Vec<_> = s.bg.iter().map(|lane| lane.job).collect();
+        assert!(s.bg.iter().all(|lane| lane.busy), "{jobs:?}");
+        let pages: std::collections::BTreeSet<_> = jobs.iter().map(|job| job.unwrap().0).collect();
+        assert_eq!(pages.len(), 3, "distinct pages: {jobs:?}");
+        assert!(
+            !pages.contains(&0),
+            "the requested slide stays foreground work"
+        );
+        assert_eq!(
+            s.slide_load_state(*pages.iter().next().unwrap()),
+            SlideLoadState::Preparing
+        );
+        // A budget fitting three 4096-pixel frames runs one lane beside the busy
+        // foreground (its job, the lane job and a reserved foreground slot).
+        let mut tight = Studio::new(true, None);
+        tight.bg = (0..3).map(|_| Lane::new(&tight.worker_program)).collect();
+        tight.deck = s.deck.clone();
+        tight.fg_busy = true;
+        tight.fg_job = Some((0, 4096));
+        tight.settings.buffer_mib = 3 * 64;
+        tight.target_edge = 4096;
+        tight.poll();
+        assert_eq!(tight.bg.iter().filter(|lane| lane.busy).count(), 1);
+    }
+    #[test]
     fn repeated_navigation_coalesces_rendering_and_clamps_without_blanking() {
         let mut s = Studio::new(true, None);
         s.deck = Some(DeckInfo {
@@ -2077,7 +2178,7 @@ mod tests {
         });
         s.poll();
         assert!(
-            !s.fg_busy && !s.bg_busy,
+            !s.fg_busy && s.bg.iter().all(|lane| !lane.busy),
             "Skipped slides must not start render jobs during a hold"
         );
         assert_eq!(s.requested, 489);
