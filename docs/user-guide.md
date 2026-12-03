@@ -30,6 +30,9 @@ its installer from the new location so it points to the updated binary.
 **Menu → Preferences… → Storage** shows the full path of the
 currently running executable, so you can find its portable folder when updating or
 removing the application.
+**Menu → About Deckstride…** shows the version, the source commit it was built from,
+the build target and profile, and the running system; **Copy build info** copies
+them as plain text for bug reports. `deckstride --version` prints the same summary.
 
 Physical display routing, sleep prevention and clean-machine compatibility still
 need broader acceptance testing. Rehearse on the displays you plan to use before a

@@ -134,6 +134,7 @@ pub struct PresenterView {
     pub layout_open: bool,
     pub layout_target: Option<String>,
     pub preferences_open: bool,
+    pub about_open: bool,
     pub menu_open: bool,
 }
 pub struct Studio {
@@ -181,6 +182,7 @@ pub struct Studio {
     pub layout_open: bool,
     pub displays_open: bool,
     pub preferences_open: bool,
+    pub about_open: bool,
     pub menu_open: bool,
     pub browser_open: bool,
     pub browser_selected: usize,
@@ -319,6 +321,7 @@ impl Studio {
             layout_open: false,
             displays_open: false,
             preferences_open: false,
+            about_open: false,
             menu_open: false,
             browser_open: false,
             browser_selected: 0,

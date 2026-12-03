@@ -6,6 +6,10 @@
 use deckstride::{native, poc::Options};
 
 fn main() {
+    if matches!(std::env::args().nth(1).as_deref(), Some("--version" | "-V")) {
+        print!("{}", deckstride::about::summary());
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("--licenses") {
         print!("{}", include_str!("../../../THIRD_PARTY_NOTICES.txt"));
         return;
@@ -56,6 +60,7 @@ fn main() {
             "Deckstride {} — native PDF and picture-folder presenter\n\
 Usage: deckstride [--open PDF_OR_FOLDER] [--windowed]\n\
        deckstride --list-monitors\n\
+       deckstride --version | --licenses\n\
        deckstride --presenter N --audience N\n\
        deckstride --smoke-test\n\
 Both roles start fullscreen. Select/mirror screens from Displays.\n\

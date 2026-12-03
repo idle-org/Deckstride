@@ -907,6 +907,7 @@ pub fn presenter(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
         layout_open: s.layout_open,
         layout_target: None,
         preferences_open: s.preferences_open,
+        about_open: s.about_open,
         menu_open: s.menu_open,
     };
     presenter_view(ui, s, native, &mut view, None, false);
@@ -916,6 +917,7 @@ pub fn presenter(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
     s.layout = view.layout;
     s.layout_open = view.layout_open;
     s.preferences_open = view.preferences_open;
+    s.about_open = view.about_open;
     s.menu_open = view.menu_open;
 }
 /// A native presenter always edits and renders the layout of its own monitor.
@@ -1126,6 +1128,9 @@ fn presenter_view(
     }
     if view.preferences_open {
         preferences_window(&ctx, s, &mut view.preferences_open);
+    }
+    if view.about_open {
+        about_window(&ctx, &mut view.about_open);
     }
     if s.displays_open {
         displays_window(&ctx, s);
@@ -1550,7 +1555,9 @@ fn presenter_header(
                     .show(|ui| {
                         egui::ScrollArea::vertical()
                             .max_height((screen.bottom() - trigger.rect.bottom() - 16.).max(80.))
-                            .show(ui, |ui| menu(ui, s, &mut view.preferences_open));
+                            .show(ui, |ui| {
+                                menu(ui, s, &mut view.preferences_open, &mut view.about_open);
+                            });
                     });
                 view.menu_open = menu_open;
                 // Groups: setup, presenting aids, timer, then output visibility.
@@ -3017,6 +3024,90 @@ fn storage_preferences(ui: &mut Ui, s: &Studio) {
     });
 }
 
+/// Version and build identity, with a plain-text copy for bug reports.
+fn about_window(ctx: &egui::Context, open: &mut bool) {
+    use crate::about;
+    let locale = ctx.clone();
+    let mut window_open = true;
+    let mut close_requested = false;
+    let copied_id = egui::Id::new("about-copied");
+    egui::Window::new(tr(&locale, "About Deckstride"))
+        .id(egui::Id::new("about-window"))
+        .open(&mut window_open)
+        .collapsible(false)
+        .resizable(false)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
+        .frame(egui::Frame::window(&ctx.global_style()).inner_margin(16.))
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(8., 8.);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Deckstride").size(26.).strong());
+                ui.label(
+                    egui::RichText::new(about::VERSION)
+                        .size(18.)
+                        .color(ui.visuals().hyperlink_color),
+                );
+            });
+            ui.label(tr(&locale, "Native PDF and picture-folder presenter"));
+            ui.separator();
+            let unknown = tr(&locale, "unknown");
+            egui::Grid::new("about-grid")
+                .num_columns(2)
+                .spacing(Vec2::new(16., 6.))
+                .show(ui, |ui| {
+                    for (label, value) in [
+                        (
+                            tr(&locale, "Commit"),
+                            about::commit().unwrap_or(unknown).to_owned(),
+                        ),
+                        (
+                            tr(&locale, "Build"),
+                            format!("{} ({})", about::TARGET, about::PROFILE),
+                        ),
+                        (tr(&locale, "Running on"), about::platform()),
+                        (tr(&locale, "License"), about::LICENSE.to_owned()),
+                        (tr(&locale, "Source"), about::REPOSITORY.to_owned()),
+                    ] {
+                        ui.weak(label);
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(value).monospace())
+                                .selectable(true),
+                        );
+                        ui.end_row();
+                    }
+                });
+            ui.horizontal_wrapped(|ui| {
+                ui.small(tr(&locale, "Bundled dependency and font notices:"));
+                // Monospace keeps the double hyphen from rendering as a dash.
+                ui.label(
+                    egui::RichText::new("deckstride --licenses")
+                        .monospace()
+                        .size(12.),
+                );
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button(tr(&locale, "Copy build info")).clicked() {
+                    ui.ctx().copy_text(about::summary());
+                    ui.ctx().data_mut(|data| data.insert_temp(copied_id, true));
+                }
+                if ui.ctx().data(|data| data.get_temp::<bool>(copied_id)) == Some(true) {
+                    ui.weak(tr(&locale, "Copied"));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    close_requested = ui
+                        .add(egui::Button::new(tr(&locale, "Close")).min_size(Vec2::new(100., 32.)))
+                        .clicked();
+                });
+            });
+        });
+    *open = window_open && !close_requested;
+    if !*open {
+        ctx.data_mut(|data| data.remove::<bool>(copied_id));
+    }
+}
+
 fn preferences_window(ctx: &egui::Context, s: &mut Studio, open: &mut bool) {
     let locale = ctx.clone();
     let mut window_open = true;
@@ -3072,7 +3163,7 @@ fn preferences_window(ctx: &egui::Context, s: &mut Studio, open: &mut bool) {
     *open = window_open && !close_requested;
 }
 
-fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool) {
+fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool, about_open: &mut bool) {
     let locale = ui.ctx().clone();
     ui.set_min_width(260.);
     let actions_before = s.actions.len();
@@ -3173,6 +3264,10 @@ fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool) {
     }
     if ui.button(tr(&locale, "Preferences…")).clicked() {
         *preferences_open = true;
+        ui.close();
+    }
+    if ui.button(tr(&locale, "About Deckstride…")).clicked() {
+        *about_open = true;
         ui.close();
     }
     if s.settings.zoom_enabled {

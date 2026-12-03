@@ -55,6 +55,8 @@ impl Presentation {
     }
 }
 
+/// Version, commit and build identity.
+pub mod about;
 /// Native desktop proof of concept.
 pub mod desktop;
 /// Software mock-slide drawing and controls.

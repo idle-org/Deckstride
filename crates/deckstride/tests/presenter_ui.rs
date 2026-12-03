@@ -2535,3 +2535,59 @@ fn single_screen_bottom_controls_reveal_and_hide_without_pinning_layout() {
     assert!(s.presenter_views["one"].layout.header);
     assert!(s.presenter_views["one"].layout.footer);
 }
+
+#[test]
+fn about_window_shows_the_build_and_closes() {
+    fn find(shape: &egui::Shape, text: &str) -> Option<Pos2> {
+        match shape {
+            egui::Shape::Text(label) if label.galley.text() == text => {
+                Some(label.pos + label.galley.size() * 0.5)
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, text)),
+            _ => None,
+        }
+    }
+    let ctx = Context::default();
+    let mut s = studio();
+    s.about_open = true;
+    let mut ui = UiState::default();
+    let mut frame = |events: Vec<egui::Event>| {
+        let mut raw = input(Vec2::new(1280., 900.));
+        raw.events = events;
+        ctx.run_ui(raw, |root| presenter_ui::presenter(root, &mut s, &mut ui))
+    };
+    let mut output = frame(vec![]);
+    for _ in 0..2 {
+        output = frame(vec![]);
+    }
+    let shown = |output: &egui::FullOutput, text: &str| {
+        output
+            .shapes
+            .iter()
+            .find_map(|shape| find(&shape.shape, text))
+    };
+    assert!(shown(&output, deckstride::about::VERSION).is_some());
+    let build = format!(
+        "{} ({})",
+        deckstride::about::TARGET,
+        deckstride::about::PROFILE
+    );
+    assert!(
+        shown(&output, &build).is_some(),
+        "the build target is listed"
+    );
+    let close = shown(&output, "Close").expect("About has a Close button");
+    for pressed in [true, false] {
+        frame(vec![
+            egui::Event::PointerMoved(close),
+            egui::Event::PointerButton {
+                pos: close,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            },
+        ]);
+    }
+    let output = frame(vec![]);
+    assert!(shown(&output, &build).is_none(), "Close hides About");
+}

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 0.4.0
+
+- Add **Menu → About Deckstride…**: the version, source commit, build target and
+  profile, running system, license and source repository, with **Copy build info**
+  for bug reports. `deckstride --version` (or `-V`) prints the same plain-text
+  summary instead of the help text. The build script records the target, profile
+  and abbreviated Git commit; builds without Git show the commit as unknown.
+
 ### 0.3.0
 
 - Improve the presenter menus after reviewing every window in headless screenshots:
