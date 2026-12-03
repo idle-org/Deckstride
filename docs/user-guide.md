@@ -281,7 +281,7 @@ permanent power settings are modified. Forced/manual sleep remains outside this 
 
 Caches are in the user's application cache directory; source folders and executable
 locations need no write access. The current cache has no automatic disk quota cleanup;
-you may remove its `slides-v1` directory while the app is closed. A full/unwritable cache
+you may remove its `slides-v2` directory while the app is closed. A full/unwritable cache
 reports an error and retains the last working output. OS window services/system
 libraries are prerequisites; PDF/image/font libraries are bundled in the executable. `--licenses` prints bundled
 dependency/font notices without launching a window.

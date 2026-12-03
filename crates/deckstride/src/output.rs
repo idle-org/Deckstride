@@ -311,7 +311,7 @@ pub fn keep_awake() -> Result<(), String> {
         .idle(true)
         .reason("Deckstride presentation")
         .app_name("Deckstride")
-        .app_reverse_domain("com.beffroi.pdfpresenter")
+        .app_reverse_domain("com.beffroi.deckstride")
         .create();
     #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     let guard: Result<(), String> = Err(format!(

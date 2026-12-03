@@ -15,7 +15,7 @@ fn pdf_sidecar_precedence_creation_all_pages_and_source_preservation() {
     let original = std::fs::read(&source).unwrap();
     let doc = Document::open(&source, cache.clone()).unwrap();
     assert_eq!(doc.info.notes, vec!["Speaker note\n", ""]);
-    let snapshot = notes::prepare(&source, cache.clone(), &doc.info.sha256).unwrap();
+    let snapshot = notes::prepare(&source, cache.clone(), &doc.info.source_id).unwrap();
     assert_eq!(snapshot.path, temp.path().join("presentation.X.notes.toml"));
     let file: toml::Value =
         toml::from_str(&std::fs::read_to_string(&snapshot.path).unwrap()).unwrap();
@@ -25,7 +25,7 @@ fn pdf_sidecar_precedence_creation_all_pages_and_source_preservation() {
     let saved = notes::save(
         &source,
         cache.clone(),
-        &doc.info.sha256,
+        &doc.info.source_id,
         &snapshot.revision,
         1,
         "Second\n\"quoted\" é漢字".into(),
@@ -35,7 +35,7 @@ fn pdf_sidecar_precedence_creation_all_pages_and_source_preservation() {
     let saved = notes::save(
         &source,
         cache.clone(),
-        &doc.info.sha256,
+        &doc.info.source_id,
         &saved.revision,
         0,
         String::new(),
@@ -58,7 +58,10 @@ fn editor_refuses_conflicts_invalid_sidecars_and_changed_sources() {
     let source = temp.path().join("talk.pdf");
     let cache = temp.path().join("cache");
     common::pdf(&source);
-    let sha = Document::open(&source, cache.clone()).unwrap().info.sha256;
+    let sha = Document::open(&source, cache.clone())
+        .unwrap()
+        .info
+        .source_id;
     let snapshot = notes::prepare(&source, cache.clone(), &sha).unwrap();
     let external = "version=1\n[notes]\n\"1\"='External edit'\n\"99\"='Keep unknown page'";
     std::fs::write(&snapshot.path, external).unwrap();
@@ -150,7 +153,10 @@ fn image_folder_sidecar_uses_filenames_and_keeps_original_notes() {
     std::fs::write(source.join("slide2.txt"), "Original").unwrap();
     std::fs::write(source.join("notes.toml"), "\"slide10.png\"='Global'").unwrap();
     let cache = temp.path().join("cache");
-    let sha = Document::open(&source, cache.clone()).unwrap().info.sha256;
+    let sha = Document::open(&source, cache.clone())
+        .unwrap()
+        .info
+        .source_id;
     let snapshot = notes::prepare(&source, cache.clone(), &sha).unwrap();
     assert_eq!(snapshot.path, temp.path().join("Images.notes.toml"));
     let saved = notes::save(
@@ -180,7 +186,10 @@ fn symlink_sidecars_are_never_overwritten() {
     let source = temp.path().join("talk.pdf");
     common::pdf(&source);
     let cache = temp.path().join("cache");
-    let sha = Document::open(&source, cache.clone()).unwrap().info.sha256;
+    let sha = Document::open(&source, cache.clone())
+        .unwrap()
+        .info
+        .source_id;
     let target = temp.path().join("external");
     std::fs::write(&target, "untouched").unwrap();
     std::os::unix::fs::symlink(&target, notes::sidecar_path(&source)).unwrap();
@@ -254,7 +263,10 @@ fn partial_sidecar_cannot_exceed_combined_notes_limit_with_fallback_text() {
         }
     }
     let cache = temp.path().join("cache");
-    let sha = Document::open(&source, cache.clone()).unwrap().info.sha256;
+    let sha = Document::open(&source, cache.clone())
+        .unwrap()
+        .info
+        .source_id;
     let sidecar = notes::sidecar_path(&source);
     let empty = "version=1\n[notes]\n";
     std::fs::write(&sidecar, empty).unwrap();
@@ -307,7 +319,10 @@ fn import_preview_is_read_only_and_apply_preserves_remaining_and_unknown_notes()
     common::pdf(&source);
     let original = std::fs::read(&source).unwrap();
     let cache = temp.path().join("cache");
-    let sha = Document::open(&source, cache.clone()).unwrap().info.sha256;
+    let sha = Document::open(&source, cache.clone())
+        .unwrap()
+        .info
+        .source_id;
     let input = temp.path().join("speaker.TXT");
     std::fs::write(&input, "Imported é\n-------\nSecond").unwrap();
     let preview = notes::preview_import(&source, cache.clone(), &sha, &input).unwrap();
@@ -342,7 +357,10 @@ fn import_errors_and_conflicts_leave_files_untouched() {
     let source = temp.path().join("talk.pdf");
     common::pdf(&source);
     let cache = temp.path().join("cache");
-    let sha = Document::open(&source, cache.clone()).unwrap().info.sha256;
+    let sha = Document::open(&source, cache.clone())
+        .unwrap()
+        .info
+        .source_id;
     let input = temp.path().join("notes.md");
     std::fs::write(&input, "# One\nFirst\n# Two\nSecond\n# Three\nExtra").unwrap();
     assert!(notes::preview_import(&source, cache.clone(), &sha, &input).is_err());
@@ -374,7 +392,10 @@ fn folder_import_uses_natural_slide_order() {
     common::image(&source.join("slide10.png"), [0, 0, 0, 255]);
     common::image(&source.join("slide2.png"), [0, 0, 0, 255]);
     let cache = temp.path().join("cache");
-    let sha = Document::open(&source, cache.clone()).unwrap().info.sha256;
+    let sha = Document::open(&source, cache.clone())
+        .unwrap()
+        .info
+        .source_id;
     let input = temp.path().join("notes.md");
     std::fs::write(&input, "# Title is not a filename\nFirst\n# Slide\nSecond").unwrap();
     let preview = notes::preview_import(&source, cache.clone(), &sha, &input).unwrap();

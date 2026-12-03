@@ -37,13 +37,13 @@ pub enum Request {
     PreviewNotesImport {
         path: PathBuf,
         cache: PathBuf,
-        source_sha: String,
+        source_id: String,
         import: PathBuf,
     },
     ApplyNotesImport {
         path: PathBuf,
         cache: PathBuf,
-        source_sha: String,
+        source_id: String,
         preview: crate::notes::ImportPreview,
     },
     PickBlankPicture {
@@ -63,12 +63,12 @@ pub enum Request {
     PrepareNotes {
         path: PathBuf,
         cache: PathBuf,
-        source_sha: String,
+        source_id: String,
     },
     SaveNotes {
         path: PathBuf,
         cache: PathBuf,
-        source_sha: String,
+        source_id: String,
         revision: String,
         page: usize,
         text: String,
@@ -236,27 +236,21 @@ pub fn run() -> Result<(), String> {
                 Request::PreviewNotesImport {
                     path,
                     cache,
-                    source_sha,
+                    source_id,
                     import,
                 } => {
                     reply.notes_import = Some(crate::notes::preview_import(
-                        &path,
-                        cache,
-                        &source_sha,
-                        &import,
+                        &path, cache, &source_id, &import,
                     )?);
                 }
                 Request::ApplyNotesImport {
                     path,
                     cache,
-                    source_sha,
+                    source_id,
                     preview,
                 } => {
                     reply.notes = Some(crate::notes::apply_import(
-                        &path,
-                        cache,
-                        &source_sha,
-                        preview,
+                        &path, cache, &source_id, preview,
                     )?);
                 }
                 Request::PickBlankPicture { owner } => {
@@ -297,25 +291,20 @@ pub fn run() -> Result<(), String> {
                 Request::PrepareNotes {
                     path,
                     cache,
-                    source_sha,
+                    source_id,
                 } => {
-                    reply.notes = Some(crate::notes::prepare(&path, cache, &source_sha)?);
+                    reply.notes = Some(crate::notes::prepare(&path, cache, &source_id)?);
                 }
                 Request::SaveNotes {
                     path,
                     cache,
-                    source_sha,
+                    source_id,
                     revision,
                     page,
                     text,
                 } => {
                     reply.notes = Some(crate::notes::save(
-                        &path,
-                        cache,
-                        &source_sha,
-                        &revision,
-                        page,
-                        text,
+                        &path, cache, &source_id, &revision, page, text,
                     )?);
                 }
                 Request::ReadFrame(path) => {
@@ -325,7 +314,7 @@ pub fn run() -> Result<(), String> {
                         width,
                         height,
                         path,
-                        sha256: String::new(),
+                        identity: String::new(),
                     });
                     data = rgba;
                 }

@@ -15,6 +15,7 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
+use twox_hash::XxHash3_128;
 pub const MAX_FILE: u64 = 512 * 1024 * 1024;
 pub const MAX_PAGES: usize = 10000;
 pub const MAX_FRAME: usize = 4096 * 4096 * 4;
@@ -23,9 +24,9 @@ const FRAME_HEADER: usize = 8;
 /// Trailer of a raw frame file; see `docs/interfaces/extraction-cache.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FrameChecksum {
-    /// 32-byte SHA-256: v1 slide artifacts and the managed blank picture.
+    /// 32-byte SHA-256: the managed blank picture (and retired `slides-v1` artifacts).
     Sha256,
-    /// 4-byte little-endian CRC-32 (IEEE): v2 slide artifacts. Detecting truncation
+    /// 4-byte little-endian CRC-32 (IEEE): `slides-v2` artifacts. Detecting truncation
     /// and accidental damage of disposable frames needs no cryptographic digest, and
     /// SHA-256 dominated warm reads on CPUs without SHA instructions.
     Crc32,
@@ -69,7 +70,7 @@ pub struct DeckInfo {
     pub names: Vec<String>,
     pub notes: Vec<String>,
     pub warnings: Vec<String>,
-    pub sha256: String,
+    pub source_id: String,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct FrameInfo {
@@ -77,7 +78,7 @@ pub struct FrameInfo {
     pub width: u32,
     pub height: u32,
     pub path: PathBuf,
-    pub sha256: String,
+    pub identity: String,
 }
 pub struct Frame {
     pub info: FrameInfo,
@@ -110,7 +111,7 @@ struct Loaded {
     source: Source,
     names: Vec<String>,
     notes: Vec<String>,
-    sha256: String,
+    source_id: String,
 }
 pub fn natural_cmp(a: &str, b: &str) -> Ordering {
     let (aa, bb) = (a.as_bytes(), b.as_bytes());
@@ -190,7 +191,7 @@ impl Document {
             source,
             names,
             mut notes,
-            sha256,
+            source_id,
         } = if path.is_dir() {
             load_folder(&path, load_notes, &mut warnings)?
         } else {
@@ -211,7 +212,7 @@ impl Document {
             names,
             notes,
             warnings,
-            sha256,
+            source_id,
         };
         Ok(Self {
             info,
@@ -249,10 +250,10 @@ impl Document {
             return Err("Slide out of range".into());
         }
         let (identity, bytes) = match &self.source {
-            Source::Pdf(_) => (self.info.sha256.clone(), None),
+            Source::Pdf(_) => (self.info.source_id.clone(), None),
             Source::Images(files) => {
                 let bytes = read_limited(&files[page], MAX_FILE)?;
-                (format!("{:x}", Sha256::digest(&bytes)), Some(bytes))
+                (content_id(&bytes), Some(bytes))
             }
         };
         let dir = self.cache.join(&self.info.key).join(&identity);
@@ -272,10 +273,9 @@ impl Document {
             .map(|frame| Some((frame, false)))
     }
     fn artifact_path(&self, dir: &Path, page: usize, edge: u32) -> PathBuf {
-        // The `-crc32` suffix selects raw frame v2; v1 files are never read again.
         let renderer_key = match self.source {
-            Source::Pdf(_) => "hayro09-straight-crc32",
-            Source::Images(_) => "hayro09-crc32",
+            Source::Pdf(_) => "hayro09-straight",
+            Source::Images(_) => "hayro09",
         };
         dir.join(format!("{page}-{edge}-{renderer_key}.rgba"))
     }
@@ -288,7 +288,7 @@ impl Document {
                 width,
                 height,
                 path,
-                sha256: identity.to_owned(),
+                identity: identity.to_owned(),
             },
             rgba,
         })
@@ -308,7 +308,18 @@ impl Document {
             (Source::Images(_), None) => return Err("Missing slide image".into()),
         };
         write_frame(&path, width, height, &rgba, SLIDE_CHECKSUM, false)?;
-        let manifest = serde_json::json!({"version":1,"source":self.info.path,"sha256":identity,"renderer":"hayro-0.9/image-0.25","page":page,"edge":edge,"width":width,"height":height,"artifact":path.file_name().unwrap_or_default().to_string_lossy()});
+        let manifest = serde_json::json!({
+            "version": 2,
+            "source": self.info.path,
+            "source_id": identity,
+            "renderer": "hayro-0.9/image-0.25",
+            "page": page,
+            "edge": edge,
+            "width": width,
+            "height": height,
+            "checksum": "crc32",
+            "artifact": path.file_name().unwrap_or_default().to_string_lossy(),
+        });
         let manifest = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
         settings::write_atomically(
             &dir.join(format!("{page}-{edge}-extraction.json")),
@@ -321,7 +332,7 @@ impl Document {
                 width,
                 height,
                 path,
-                sha256: identity,
+                identity,
             },
             rgba,
         })
@@ -370,6 +381,11 @@ impl PdfSource {
         })
     }
 }
+/// Content identity of a source PDF or slide image: XXH3-128 as 32 lowercase hex digits.
+/// It names cache directories and detects changed sources; it is not a security digest.
+fn content_id(bytes: &[u8]) -> String {
+    format!("{:032x}", XxHash3_128::oneshot(bytes))
+}
 fn is_slide_image(path: &Path) -> bool {
     path.extension()
         .and_then(|s| s.to_str())
@@ -407,16 +423,16 @@ fn load_folder(
     } else {
         vec![String::new(); names.len()]
     };
-    let mut identity = Sha256::new();
+    let mut identity = XxHash3_128::new();
     for name in &names {
-        identity.update(name.as_bytes());
-        identity.update([0]);
+        identity.write(name.as_bytes());
+        identity.write(&[0]);
     }
     Ok(Loaded {
         source: Source::Images(files),
         names,
         notes,
-        sha256: format!("{:x}", identity.finalize()),
+        source_id: format!("{:032x}", identity.finish_128()),
     })
 }
 /// Global `notes.json`/`notes.toml`, keyed by file name, when exactly one exists.
@@ -470,7 +486,7 @@ fn folder_notes(
 }
 fn load_pdf(path: &Path, load_notes: bool, warnings: &mut Vec<String>) -> Result<Loaded, String> {
     let bytes = read_limited(path, MAX_FILE)?;
-    let sha256 = format!("{:x}", Sha256::digest(&bytes));
+    let source_id = content_id(&bytes);
     let pdf = Pdf::new(bytes).map_err(|e| {
         format!("Cannot open PDF (encrypted/unsupported PDFs may need an unlocked export): {e:?}")
     })?;
@@ -490,7 +506,7 @@ fn load_pdf(path: &Path, load_notes: bool, warnings: &mut Vec<String>) -> Result
         source: Source::Pdf(source),
         names,
         notes,
-        sha256,
+        source_id,
     })
 }
 /// Per-page text of annotation `Contents`, bounded per page and in total.

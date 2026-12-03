@@ -116,9 +116,9 @@ is sent to the output host.
 
 ## Editable notes in 0.1.52
 
-`PrepareNotes {path, cache, source_sha}` and
-`SaveNotes {path, cache, source_sha, revision, page, text}` run through the dedicated
-notes bridge. `page` is zero-based, `source_sha` identifies the loaded PDF/slide list,
+`PrepareNotes {path, cache, source_id}` and
+`SaveNotes {path, cache, source_id, revision, page, text}` run through the dedicated
+notes bridge. `page` is zero-based, `source_id` identifies the loaded PDF/slide list,
 and `revision` is the notes file SHA-256 observed when editing began. A successful
 `Reply.notes` contains `{path, revision, notes}` with all resolved notes in slide
 order. Errors use the existing error field. The presenter ignores stale-generation
@@ -129,10 +129,10 @@ The current page draft survives save failure. None of this payload enters output
 ## Notes import in 0.1.53
 
 `PickNotes {owner}` uses the existing owned, supervised file chooser with TXT/MD
-filters. `PreviewNotesImport {path, cache, source_sha, import}` returns
+filters. `PreviewNotesImport {path, cache, source_id, import}` returns
 `Reply.notes_import {path, revision, sections, total}`: destination sidecar path,
 optional existing-file SHA, parsed strings and total slide count. It writes nothing.
-`ApplyNotesImport {path, cache, source_sha, preview}` revalidates identity/revision,
+`ApplyNotesImport {path, cache, source_id, preview}` revalidates identity/revision,
 merges notes and writes atomically, returning the existing `Reply.notes` snapshot.
 Both notes jobs use the dedicated 30-second bridge, bounded JSON messages and source
 generations. Notes picker results carry the source generation too. These messages

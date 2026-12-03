@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "source": "/shows/example.pdf",
+  "source_id": "0123456789abcdef0123456789abcdef",
+  "renderer": "hayro-0.9/image-0.25",
+  "page": 0,
+  "edge": 1280,
+  "width": 1280,
+  "height": 720,
+  "checksum": "crc32",
+  "artifact": "0-1280-hayro09-straight.rgba"
+}

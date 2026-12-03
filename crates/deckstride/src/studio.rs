@@ -686,7 +686,7 @@ impl Studio {
                     Request::PreviewNotesImport {
                         path: deck.path.clone(),
                         cache: self.cache_path.clone(),
-                        source_sha: deck.sha256.clone(),
+                        source_id: deck.source_id.clone(),
                         import,
                     },
                 ) {
@@ -710,7 +710,7 @@ impl Studio {
                         Request::ApplyNotesImport {
                             path: deck.path.clone(),
                             cache: self.cache_path.clone(),
-                            source_sha: deck.sha256.clone(),
+                            source_id: deck.source_id.clone(),
                             preview: preview.clone(),
                         },
                     )
@@ -1033,7 +1033,7 @@ impl Studio {
                         Request::PrepareNotes {
                             path: deck.path.clone(),
                             cache: self.cache_path.clone(),
-                            source_sha: deck.sha256.clone(),
+                            source_id: deck.source_id.clone(),
                         },
                     ) {
                         self.notes_editor = Some(NotesEditor {
@@ -1058,7 +1058,7 @@ impl Studio {
                         Request::SaveNotes {
                             path: deck.path.clone(),
                             cache: self.cache_path.clone(),
-                            source_sha: deck.sha256.clone(),
+                            source_id: deck.source_id.clone(),
                             revision: snapshot.revision.clone(),
                             page: editor.page,
                             text: editor.text.clone(),
@@ -1962,7 +1962,7 @@ mod tests {
             names: vec![String::new(); 3],
             notes: vec![],
             warnings: vec![],
-            sha256: String::new(),
+            source_id: String::new(),
         });
         s.settings.autoplay_enabled = true;
         s.settings.autoplay_seconds = 2.0;
@@ -2012,7 +2012,7 @@ mod tests {
             names: vec![String::new(); 500],
             notes: vec![],
             warnings: vec![],
-            sha256: String::new(),
+            source_id: String::new(),
         });
         s.blanked = false;
         s.fg_busy = true;

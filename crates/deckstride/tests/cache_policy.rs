@@ -13,7 +13,7 @@ use std::{
 fn entry(root: &Path, project: u8, page: u8, bytes: u64, age_days: u64) -> PathBuf {
     let dir = root
         .join(format!("{project:064x}"))
-        .join(format!("{:064x}", 1));
+        .join(format!("{:032x}", 1));
     fs::create_dir_all(&dir).unwrap();
     let path = dir.join(format!("{page}-512-hayro09.rgba"));
     let f = File::create(&path).unwrap();
@@ -242,4 +242,54 @@ fn startup_cleanup_waits_for_initial_deck_preparation() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(!expired.exists());
+}
+
+#[test]
+fn retired_slides_v1_is_removed_except_projects_still_leased() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join(cache::NAMESPACE);
+    let retired = temp.path().join("slides-v1");
+    let current = entry(&root, 1, 0, 1024, 0);
+    // v1 projects used 64-hex source directories; contents need not be known artifacts.
+    let v1 = |project: u8| {
+        let dir = retired
+            .join(format!("{project:064x}"))
+            .join(format!("{:064x}", 9));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("0-1920-hayro09-straight.rgba");
+        fs::write(&file, [0; 100]).unwrap();
+        file
+    };
+    let free = v1(1);
+    let busy = v1(2);
+    let lease = cache::lease(&retired, &format!("{:064x}", 2)).unwrap();
+    let outside = temp.path().join("outside.txt");
+    fs::write(&outside, "keep").unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(temp.path(), free.with_file_name("link")).unwrap();
+
+    // Only the current namespace triggers retirement of its siblings.
+    cache::clean(
+        &temp.path().join("elsewhere"),
+        &Policy::default(),
+        &[],
+        true,
+        SystemTime::now(),
+    )
+    .unwrap();
+    assert!(free.exists());
+
+    let report = cache::clean(&root, &Policy::default(), &[], false, SystemTime::now()).unwrap();
+    assert!(!free.exists());
+    assert!(!retired.join(format!("{:064x}", 1)).exists());
+    assert!(busy.exists(), "a leased v1 project is kept");
+    assert!(report.removed_files >= 1 && report.removed_bytes >= 100);
+    assert_eq!(report.skipped_files, 1);
+    assert!(current.exists(), "fresh slides-v2 artifacts are retained");
+    assert!(outside.exists(), "symlinks are not followed");
+
+    drop(lease);
+    cache::clean(&root, &Policy::default(), &[], false, SystemTime::now()).unwrap();
+    assert!(!retired.exists());
+    assert!(current.exists());
 }

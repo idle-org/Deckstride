@@ -415,54 +415,20 @@ impl Settings {
         self.projects.get(key).unwrap_or(&self.layout).clone()
     }
 }
-fn select_renamed_paths(
-    settings: PathBuf,
-    cache: PathBuf,
-    legacy_settings: PathBuf,
-    legacy_cache: PathBuf,
-) -> (PathBuf, PathBuf) {
-    if !settings.exists()
-        && legacy_settings.is_file()
-        && let Ok(value) = read(&legacy_settings)
-    {
-        let _ = write(&settings, &value);
-    }
-    let settings = if settings.exists() || !legacy_settings.is_file() {
-        settings
-    } else {
-        legacy_settings
-    };
-    let cache = if cache.exists() || !legacy_cache.exists() {
-        cache
-    } else {
-        legacy_cache
-    };
-    (settings, cache)
-}
-
+/// Settings file and slide cache root (`<user cache>/slides-v2`).
 pub fn paths() -> Result<(PathBuf, PathBuf), String> {
     let dirs = directories::ProjectDirs::from("com", "Beffroi", "Deckstride")
         .ok_or("No user configuration directory")?;
-    let legacy_dirs = directories::ProjectDirs::from("com", "Beffroi", "PdfPresenter")
-        .ok_or("No user configuration directory")?;
     #[cfg(target_os = "linux")]
-    let (config, legacy_config) = {
-        let base = directories::BaseDirs::new().ok_or("No user configuration directory")?;
-        (
-            base.config_dir().join("deckstride"),
-            base.config_dir().join("pdf-presenter"),
-        )
-    };
+    let config = directories::BaseDirs::new()
+        .ok_or("No user configuration directory")?
+        .config_dir()
+        .join("deckstride");
     #[cfg(not(target_os = "linux"))]
-    let (config, legacy_config) = (
-        dirs.config_dir().to_path_buf(),
-        legacy_dirs.config_dir().to_path_buf(),
-    );
-    Ok(select_renamed_paths(
+    let config = dirs.config_dir().to_path_buf();
+    Ok((
         config.join("settings.toml"),
-        dirs.cache_dir().join("slides-v1"),
-        legacy_config.join("settings.toml"),
-        legacy_dirs.cache_dir().join("slides-v1"),
+        dirs.cache_dir().join(crate::cache::NAMESPACE),
     ))
 }
 pub fn read(path: &Path) -> Result<Settings, String> {
@@ -520,32 +486,4 @@ pub(crate) fn write_atomically(path: &Path, parts: &[&[u8]], durable: bool) -> R
 }
 pub fn project_key(path: &Path) -> String {
     format!("{:x}", Sha256::digest(path.as_os_str().as_encoded_bytes()))
-}
-
-#[cfg(test)]
-mod rename_tests {
-    use super::*;
-
-    #[test]
-    fn renamed_paths_copy_settings_and_reuse_a_warm_cache() {
-        let temp = tempfile::tempdir().unwrap();
-        let settings = temp.path().join("new/settings.toml");
-        let cache = temp.path().join("new/cache");
-        let legacy_settings = temp.path().join("legacy/settings.toml");
-        let legacy_cache = temp.path().join("legacy/cache");
-        write(&legacy_settings, &Settings::default()).unwrap();
-        std::fs::create_dir_all(&legacy_cache).unwrap();
-
-        let selected = select_renamed_paths(
-            settings.clone(),
-            cache,
-            legacy_settings,
-            legacy_cache.clone(),
-        );
-
-        assert_eq!(selected, (settings.clone(), legacy_cache));
-        let migrated = read(&settings).unwrap();
-        assert_eq!(migrated.version, 1);
-        assert_eq!(migrated.layout, Layout::default());
-    }
 }

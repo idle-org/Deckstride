@@ -21,8 +21,8 @@ fn managed_picture_is_bounded_durable_and_checked() {
     assert_eq!(blank::prepare(None, &target).unwrap().rgba, frame.rgba);
     assert!(blank::prepare(Some(&source), &target).is_err());
     assert_eq!(
-        blank::prepare(None, &target).unwrap().info.sha256,
-        frame.info.sha256
+        blank::prepare(None, &target).unwrap().info.identity,
+        frame.info.identity
     );
     let mut data = std::fs::read(&target).unwrap();
     data[8] ^= 1;
@@ -56,11 +56,11 @@ fn worker_import_failure_and_clear_preserve_blank_state() {
     s.execute(Action::SetBlankPicture(source.clone()));
     until(&mut s, |s| !s.blank_busy);
     assert!(s.settings.blank_picture && s.blanked);
-    let hash = s.blank_picture.as_ref().unwrap().info.sha256.clone();
+    let hash = s.blank_picture.as_ref().unwrap().info.identity.clone();
     std::fs::remove_file(source.clone()).unwrap();
     s.execute(Action::SetBlankPicture(source));
     until(&mut s, |s| !s.blank_busy);
-    assert_eq!(s.blank_picture.as_ref().unwrap().info.sha256, hash);
+    assert_eq!(s.blank_picture.as_ref().unwrap().info.identity, hash);
     assert!(s.blanked);
     let encoded = toml::to_string(&s.settings).unwrap();
     let decoded: deckstride::settings::Settings = toml::from_str(&encoded).unwrap();

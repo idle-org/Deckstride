@@ -496,7 +496,7 @@ impl NativeWindow {
             frame: frame.map(|frame| {
                 (
                     frame.info.path.clone(),
-                    frame.info.sha256.clone(),
+                    frame.info.identity.clone(),
                     frame.info.width,
                     frame.info.height,
                 )
@@ -2162,7 +2162,7 @@ mod buffer_tests {
             names: vec!["1".into(), "2".into(), "3".into()],
             notes: vec![],
             warnings: vec![],
-            sha256: String::new(),
+            source_id: String::new(),
         });
         studio.blanked = true;
         let mut app = App {
@@ -2299,7 +2299,7 @@ mod buffer_tests {
                 width: 4,
                 height: 4,
                 path: format!("{page}.rgba").into(),
-                sha256: String::new(),
+                identity: String::new(),
             },
             rgba: vec![0; 64],
         })

@@ -126,11 +126,25 @@ fn fast_open_defers_notes_and_versioned_examples_are_valid() {
     .unwrap();
     settings.validate().unwrap();
     let manifest: serde_json::Value = serde_json::from_str(include_str!(
-        "../../../docs/interfaces/examples/extraction-v1.json"
+        "../../../docs/interfaces/examples/extraction-v2.json"
     ))
     .unwrap();
-    assert_eq!(manifest["version"], 1);
+    assert_eq!(manifest["version"], 2);
     assert_eq!(manifest["width"], 1280);
+    assert_eq!(manifest["source_id"].as_str().unwrap().len(), 32);
+    // The written manifest matches the documented example's fields.
+    let rendered = fast.render(0, 320).unwrap();
+    let written: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(rendered.info.path.with_file_name("0-320-extraction.json")).unwrap(),
+    )
+    .unwrap();
+    let keys = |v: &serde_json::Value| {
+        let mut k: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
+        k.sort();
+        k
+    };
+    assert_eq!(keys(&written), keys(&manifest));
+    assert_eq!(written["source_id"], rendered.info.identity.as_str());
 }
 
 #[test]
@@ -183,7 +197,7 @@ fn slide_artifacts_use_the_documented_raw_frame_v2_layout() {
     let doc = Document::open_slides(&path, temp.path().join("cache")).unwrap();
     let frame = doc.render(1, 320).unwrap();
     let name = frame.info.path.file_name().unwrap().to_string_lossy();
-    assert_eq!(name, "1-320-hayro09-straight-crc32.rgba");
+    assert_eq!(name, "1-320-hayro09-straight.rgba");
     let bytes = std::fs::read(&frame.info.path).unwrap();
     let (w, h) = (frame.info.width as usize, frame.info.height as usize);
     assert_eq!(bytes.len(), 8 + w * h * 4 + 4);

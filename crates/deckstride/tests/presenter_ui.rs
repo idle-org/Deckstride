@@ -15,7 +15,7 @@ fn studio() -> Studio {
         names: (1..=30).map(|i| format!("Slide {i}")).collect(),
         notes: vec!["A long note with unbrokenwordsandUnicodeé漢字. ".repeat(80); 30],
         warnings: vec![],
-        sha256: "test".into(),
+        source_id: "test".into(),
     });
     s.monitors = vec![
         Monitor {
@@ -42,7 +42,7 @@ fn studio() -> Studio {
                 width: 64,
                 height: 36,
                 path: "cached.rgba".into(),
-                sha256: "test".into(),
+                identity: "test".into(),
             },
             rgba: vec![255; 64 * 36 * 4],
         }),

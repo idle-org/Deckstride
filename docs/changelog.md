@@ -4,16 +4,19 @@
 
 ### 0.1.102
 
-- Speed up slide preparation and cache hits: slide artifacts use raw frame v2 with a
-  CRC-32 trailer instead of SHA-256 and skip fsync, PDF workers reuse Hayro's render
-  cache (bounded), and cache lookups read/hash folder images once. Measured locally:
-  warm hits 36–46 → 2–3 ms and cold renders 57–70 → 21–22 ms per 1920-pixel slide.
-  Old artifacts re-render on first use; see the
-  [review](development/code-quality-review.md) and cache contract.
+- Speed up opening and slide preparation with extraction cache v2 (`slides-v2`):
+  XXH3-128 source ids instead of SHA-256, CRC-32 frame checksums, no fsync for
+  disposable artifacts, a bounded reusable Hayro render cache and single-read folder
+  lookups. Measured locally: opening a 61 MB PDF 262 → 15 ms, warm slide hits
+  36–46 → 2–3 ms and cold renders 57–70 → 21–22 ms per 1920-pixel slide. Decks
+  re-render once; cleanup removes the retired `slides-v1` cache except projects an
+  older running version still leases. See the [review](development/code-quality-review.md).
+- Remove the legacy `pdf-presenter` settings/cache migration; settings from pre-rename
+  builds are no longer imported. The `--display-proof` title and the sleep-inhibitor
+  id (`com.beffroi.deckstride`) now use the Deckstride name.
 - Code quality: split document loading, share the frame codec with the blank picture,
-  remove redundant frame copies, lock-held clones, double pack parsing and per-poll
-  allocations. No behaviour change beyond cache artifact names/format.
-- Title the `--display-proof` diagnostic "Deckstride" instead of the former project name.
+  rename identity fields (`source_id`, `identity`), and remove redundant frame copies,
+  lock-held clones, double pack parsing and per-poll allocations.
 
 ### 0.1.101
 

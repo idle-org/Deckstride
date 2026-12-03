@@ -12,8 +12,8 @@ other hardware, Windows or macOS.
 
 ## Changes
 
-- **Raw frame v2** ([contract](../interfaces/extraction-cache.md#raw-frame-v2--01102)):
-  slide artifacts end with CRC-32 rather than SHA-256. SHA-256 over an 8 MiB frame
+- **CRC-32 frame checksum** ([contract](../interfaces/extraction-cache.md)): slide
+  artifacts end with CRC-32 rather than SHA-256. SHA-256 over an 8 MiB frame
   cost ≈34 ms here; CRC-32 costs ≈0.5 ms. The checksum guards disposable files against
   truncation/damage only, so cryptographic strength added nothing.
 - **No fsync for disposable artifacts**: ≈4.2 ms → ≈1.4 ms per 1920-pixel frame write
@@ -33,14 +33,23 @@ other hardware, Windows or macOS.
   the merged size without copying all notes twice; assorted redundant clones and
   duplicated match arms removed.
 
+## Follow-up in 0.1.102: cache namespace v2
+
+The legacy `pdf-presenter` settings/cache migration is removed. Source identity moved
+from SHA-256 to XXH3-128 under a new `slides-v2` namespace; the retired `slides-v1`
+cache is removed during cleanup except for projects an older running version still
+leases. Opening (reading and identifying) the source, measured on the same machine:
+
+| Deck | main open / open + first 1920-pixel slide | 0.1.102 |
+| --- | --- | --- |
+| `Ravenous.pdf` (61 MB) | 262 ms / 309 ms | 15 ms / 18 ms |
+| `sample-100mb.pdf` (105 MB) | 462 ms / 509 ms | 36 ms / 39 ms |
+
 ## Further avenues (not implemented)
 
-- Source identity hashes the whole PDF with SHA-256 on open (≈260 ms for 61 MB, estimated from the measured hash throughput)
-  before the first frame. A faster or metadata-keyed identity would change the
-  `slides-v1` namespace contract and should be decided explicitly.
-- Folder slides SHA-256 each source image on every request, by contract ("hashed
-  before any old artifact is trusted"). A per-worker `(len, mtime)` memo would speed
-  warm folder reads but weakens that guarantee.
+- Folder slides still hash each source image on every request, by contract
+  ("hashed before any old artifact is trusted"); this is now XXH3-128 and cheap, so a
+  `(len, mtime)` memo is no longer worth weakening the guarantee.
 - The output host drops all textures on each frame change; pre-uploading the
   neighbouring slide could reduce output switch latency. Measure on physical displays.
 - `native.rs` (`window_event` ≈420 lines) and `presenter_ui.rs` hold several functions

@@ -1,35 +1,55 @@
-# Extraction cache v1
+# Extraction cache v2
 
-Implemented in 0.1.12. All artifacts live under the per-user application cache
-`slides-v1/<project-key>/<source-sha256>/`; no files are written beside source PDFs
+Current contract since 0.1.102 (v1, implemented in 0.1.12, is retired; see below).
+All artifacts live under the per-user application cache
+`slides-v2/<project-key>/<source-id>/`; no files are written beside source PDFs
 or images. This deliberately supports read-only show folders and portable launch.
-Project identity is the SHA-256 of canonical-path OS bytes. PDF identity hashes the
-complete PDF; each folder slide hashes its own image bytes. Source hashing happens
-in a worker before any old artifact is trusted. Folder deck SHA identifies ordered
-filenames only and is never used as an individual image content hash.
+The project key is the SHA-256 of canonical-path OS bytes (64 lowercase hex digits).
+The source id is **XXH3-128** of the complete PDF bytes, or of each folder slide's own
+image bytes, as 32 lowercase hex digits. Source hashing happens in a worker before any
+old artifact is trusted. A folder deck id hashes the ordered filenames (each followed by
+a zero byte) and is never used as an individual image content hash. Source ids detect
+changed sources and name directories; they are not security digests: anyone able to
+write the cache can already place arbitrary artifacts there.
 
 Each completed artifact has `<zero-based-page>-<requested-edge>-extraction.json`:
-`version` 1, `source` canonical source path, `sha256` source content digest,
-`renderer` `hayro-0.9/image-0.25`, `page`, `edge` (maximum pixel dimension), `width`,
-`height` (actual pixels), `artifact` (basename). Example: `examples/extraction-v1.json`.
-The artifact key includes page, requested edge and renderer generation. Since
-0.1.26, PDF artifacts use `hayro09-straight`: Hayro premultiplied output is converted
-to straight RGBA before caching. Older `hayro09` PDF artifacts are regenerated to
-correct dark translucent edges; image artifacts retain `hayro09`. The v1 binary
-format is unchanged. Page/padding display colors are composed after loading and
-are neither baked into artifacts nor part of the cache key.
+`version` 2, `source` canonical source path, `source_id`, `renderer`
+`hayro-0.9/image-0.25`, `page`, `edge` (maximum pixel dimension), `width`, `height`
+(actual pixels), `checksum` `crc32`, `artifact` (basename). Example:
+`examples/extraction-v2.json`. The artifact key includes page, requested edge and
+renderer generation: PDF artifacts use `hayro09-straight` (Hayro premultiplied output
+converted to straight RGBA), image artifacts `hayro09`, e.g.
+`0-1920-hayro09-straight.rgba`. Page/padding display colors are composed after
+loading and are neither baked into artifacts nor part of the cache key.
 Changing rendering semantics requires a new cache namespace/key. Notes are omitted.
 PDF page crop/rotation is interpreted by Hayro; no presenter-note-region crop applies.
 
 The raw `.rgba` artifact contains width and height as little-endian u32, straight
-RGBA8 pixels in row-major order, then 32 bytes SHA-256 over header+pixels. Limits:
-1–4096 pixels per dimension, exactly width×height×4 bytes, 64 MiB pixel ceiling.
-A reader validates dimensions, length and checksum before displaying. Missing,
-partial or corrupt raw files regenerate from the verified source. Artifact and
-manifest writes are individually atomic; a crash may leave a usable artifact without
-its informational manifest. The manifest is not consumed for loading and cannot
-redirect a file read. Unsupported manifest versions are not imported. Cache files
-are disposable, not an interchange format or project representation.
+RGBA8 pixels in row-major order, then a 4-byte little-endian **CRC-32 (IEEE)** over
+header+pixels: exactly `8 + width×height×4 + 4` bytes. Limits: 1–4096 pixels per
+dimension, 64 MiB pixel ceiling. A reader validates dimensions, length and checksum
+before displaying. Missing, partial or corrupt raw files regenerate from the verified
+source. Artifact and manifest writes are individually atomic (temporary file and
+rename) but not synced: a crash can only lose or truncate a disposable file, which the
+length/CRC check detects. A crash may leave a usable artifact without its informational
+manifest. The manifest is not consumed for loading and cannot redirect a file read.
+Cache files are disposable, not an interchange format or project representation.
+
+## Retired v1 and migration
+
+v1 (`slides-v1/<project-key>/<source-sha256>/`, SHA-256 source ids and SHA-256 frame
+trailers, manifest version 1) is never read by current versions, so no outdated
+artifact can be displayed: decks re-render once into `slides-v2`. Each cleanup pass
+(automatic once per launch, or manual expunge) first removes the sibling `slides-v1`
+directory project by project, each under a nonblocking exclusive project lease: a
+project still leased by an older running Deckstride is retained and counted as
+skipped, then removed on a later pass. Inside a project, regular files and symlinks
+(links only, never targets) are unlinked; unknown top-level entries are kept, which
+leaves the `slides-v1` directory in place. Retired files count in the cleanup report.
+
+Measured on an i5-8500 without SHA instructions (local snapshot, release build):
+SHA-256 identified a 61 MB PDF in ≈260 ms and verified a 1920-pixel frame in ≈34 ms;
+XXH3-128 and CRC-32 take ≈15 ms (including the file read) and ≈0.5 ms.
 
 As of 0.1.13, a cold first frame uses a 512-pixel edge, then all slides are prepared
 at the maximum pixel edge of connected presenter/presentation screens (512–4096).
@@ -85,13 +105,12 @@ persistent fields, are never unlinked, and support old caches by lazy creation.
 Older application versions do not honor these locks: avoid concurrent mixed-version
 use of one cache. Active decks can exceed the quota or lifetime; limits are eventual
 targets, not a hard write cap. Manual expunge also retains active projects. To clear
-the current deck, close the application and delete `slides-v1`, or reopen the app
+the current deck, close the application and delete `slides-v2`, or reopen the app
 without a deck and use manual expunge.
 
-The scan is fixed to project/source-hash directories, never follows discovered
+The scan is fixed to 64-hex project and 32-hex source-id directories, never follows discovered
 symlinks, and caps traversal at 200000 entries before deletion. It deletes only known
-page/edge `hayro09`, `hayro09-straight`, `hayro09-crc32` and `hayro09-straight-crc32`
-RGBA files and extraction manifests;
+page/edge `hayro09` and `hayro09-straight` RGBA files and extraction manifests;
 unknown files and temporary files are retained. Total bytes count all regular files
 at the artifact level, including unknown files, but exclude filesystem overhead and
 empty lease files. Unknown files or protected decks can prevent reaching the target.
@@ -100,29 +119,3 @@ directories are removed when possible; project/lease directories remain. Image a
 manifest deletion is individually recoverable: missing artifacts regenerate.
 Source documents, notes sidecars and settings are outside cleanup scope. A full or
 unwritable disk still reports an explicit error; a memory-only fallback is pending.
-
-## Raw frame v2 — 0.1.102
-
-Slide artifacts now use raw frame v2 under new artifact keys `hayro09-straight-crc32`
-(PDF) and `hayro09-crc32` (folder images), e.g. `0-1920-hayro09-straight-crc32.rgba`.
-The layout is the v1 header and straight RGBA8 pixels followed by a **4-byte
-little-endian CRC-32 (IEEE)** over header+pixels instead of the 32-byte SHA-256.
-Dimension, length and pixel limits are unchanged; a v2 file is exactly
-`8 + width×height×4 + 4` bytes. Readers validate dimensions, length and CRC before
-displaying; any mismatch regenerates the artifact from the verified source.
-
-Rationale: artifacts are disposable and only need detection of truncation and
-accidental damage. Anyone able to write the cache could recompute either checksum,
-so SHA-256 added no protection, yet on CPUs without SHA instructions it dominated warm
-reads (≈34 ms per 1920-pixel frame vs ≈0.5 ms for CRC-32 on an i5-8500). Source
-identity (PDF SHA-256, per-image SHA-256) and the `slides-v1` namespace are unchanged.
-
-Migration: v2 readers never open v1 files because the artifact key differs; v1 slides
-are re-rendered on first use and v1 files expire through normal cleanup, which still
-recognizes both generations. Older application versions ignore v2 files. Extraction
-manifests stay at version 1; their `artifact` field names the v2 basename.
-
-Slide artifact and manifest writes remain atomic (temporary file + rename) but are no
-longer synced to disk: a crash can only lose or truncate a disposable artifact, which
-the length/CRC check detects. Settings, notes sidecars and the managed blank picture
-still sync before replacing. The blank picture keeps its SHA-256 v1 frame layout.

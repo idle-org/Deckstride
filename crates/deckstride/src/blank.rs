@@ -54,7 +54,7 @@ fn frame(path: &Path, width: u32, height: u32, rgba: Vec<u8>, sha256: String) ->
             width,
             height,
             path: path.into(),
-            sha256,
+            identity: sha256,
         },
         rgba,
     }
@@ -111,5 +111,5 @@ impl Output {
     }
 }
 fn identity(info: &FrameInfo) -> (&PathBuf, &str, u32, u32) {
-    (&info.path, &info.sha256, info.width, info.height)
+    (&info.path, &info.identity, info.width, info.height)
 }

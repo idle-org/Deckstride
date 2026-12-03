@@ -97,7 +97,7 @@ fn document(source: &Path, cache: PathBuf, expected_source: &str) -> Result<Load
     let path = sidecar_path(source);
     let before = read(&path)?;
     let info = Document::open(source, cache)?.info;
-    if info.sha256 != expected_source {
+    if info.source_id != expected_source {
         return Err("Presentation changed on disk. Reopen it before editing notes.".into());
     }
     if let Some(warning) = info
@@ -281,7 +281,7 @@ pub fn parse_import(text: &str, markdown: bool) -> Result<Vec<String>, String> {
 pub fn preview_import(
     source: &Path,
     cache: PathBuf,
-    source_sha: &str,
+    source_id: &str,
     import: &Path,
 ) -> Result<ImportPreview, String> {
     if !is_import(import) {
@@ -293,7 +293,7 @@ pub fn preview_import(
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("md"));
     let sections = parse_import(text, markdown)?;
-    let (info, existing) = document(source, cache, source_sha)?;
+    let (info, existing) = document(source, cache, source_id)?;
     if sections.len() > info.notes.len() {
         return Err(format!(
             "{} note sections, but only {} slides. Nothing was changed.",
@@ -311,10 +311,10 @@ pub fn preview_import(
 pub fn apply_import(
     source: &Path,
     cache: PathBuf,
-    source_sha: &str,
+    source_id: &str,
     preview: ImportPreview,
 ) -> Result<Snapshot, String> {
-    let (mut info, existing) = document(source, cache, source_sha)?;
+    let (mut info, existing) = document(source, cache, source_id)?;
     let path = sidecar_path(&info.path);
     if path != preview.path
         || info.notes.len() != preview.total

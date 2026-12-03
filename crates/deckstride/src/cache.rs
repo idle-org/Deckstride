@@ -6,6 +6,12 @@ use std::{
     time::{Duration, SystemTime},
 };
 
+/// Current cache namespace beside the user cache root; see `docs/interfaces/extraction-cache.md`.
+pub const NAMESPACE: &str = "slides-v2";
+/// Retired namespaces, removed during cleanup when their projects are not locked.
+const RETIRED: [&str; 1] = ["slides-v1"];
+/// Directory-entry ceiling for one cleanup pass, bounding memory and time.
+const MAX_SCAN: usize = 200_000;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Policy {
@@ -66,10 +72,12 @@ pub fn lease(cache: &Path, key: &str) -> Result<Lease, String> {
     file.lock_shared().map_err(|e| e.to_string())?;
     Ok(Lease(file))
 }
-fn hash_name(path: &Path) -> bool {
+/// Project keys are 64 hex digits (SHA-256 of the path); `slides-v2` source ids are 32
+/// (XXH3-128) and retired `slides-v1` source ids were 64.
+fn hash_name(path: &Path, len: usize) -> bool {
     path.file_name()
         .and_then(|s| s.to_str())
-        .is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .is_some_and(|s| s.len() == len && s.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 fn artifact(path: &Path) -> bool {
     let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
@@ -85,11 +93,7 @@ fn artifact(path: &Path) -> bool {
         && edge.parse::<u32>().is_ok()
         && matches!(
             suffix,
-            "hayro09.rgba"
-                | "hayro09-straight.rgba"
-                | "hayro09-crc32.rgba"
-                | "hayro09-straight-crc32.rgba"
-                | "extraction.json"
+            "hayro09.rgba" | "hayro09-straight.rgba" | "extraction.json"
         )
 }
 struct Entry {
@@ -113,21 +117,25 @@ pub fn clean(
         Ok(m) if m.is_dir() => (),
         _ => return Err("Cache root is not a regular directory".into()),
     }
-    let mut entries = Vec::new();
     let mut report = Report::default();
     let mut visited = 0usize;
+    if root.file_name().is_some_and(|name| name == NAMESPACE)
+        && let Some(parent) = root.parent()
+    {
+        for retired in RETIRED {
+            retire(&parent.join(retired), &mut report, &mut visited)?;
+        }
+    }
+    let mut entries = Vec::new();
     // Fixed depth and entry ceiling bound memory, including unexpected entries.
     let mut scan = vec![(root.to_owned(), 0)];
     while let Some((dir, depth)) = scan.pop() {
         for item in fs::read_dir(&dir).map_err(|e| e.to_string())? {
-            visited += 1;
-            if visited > 200_000 {
-                return Err("Cache scan exceeds 200000 entries; cleanup stopped".into());
-            }
+            count_entry(&mut visited)?;
             let item = item.map_err(|e| e.to_string())?;
             let kind = item.file_type().map_err(|e| e.to_string())?;
             let path = item.path();
-            if depth < 2 && kind.is_dir() && hash_name(&path) {
+            if depth < 2 && kind.is_dir() && hash_name(&path, if depth == 0 { 64 } else { 32 }) {
                 scan.push((path, depth + 1));
             } else if depth == 2 && kind.is_file() {
                 let meta = item.metadata().map_err(|e| e.to_string())?;
@@ -195,16 +203,77 @@ pub fn clean(
     Ok(report)
 }
 
+fn count_entry(visited: &mut usize) -> Result<(), String> {
+    *visited += 1;
+    if *visited > MAX_SCAN {
+        return Err(format!(
+            "Cache scan exceeds {MAX_SCAN} entries; cleanup stopped"
+        ));
+    }
+    Ok(())
+}
+/// Remove a retired namespace project by project. Each project is deleted only under
+/// its exclusive lease, so an older Deckstride still presenting from it keeps its files
+/// (counted as skipped). Symlinks are never followed; unknown top-level entries remain.
+fn retire(namespace: &Path, report: &mut Report, visited: &mut usize) -> Result<(), String> {
+    match fs::symlink_metadata(namespace) {
+        Ok(m) if m.is_dir() => (),
+        _ => return Ok(()),
+    }
+    for item in fs::read_dir(namespace).map_err(|e| e.to_string())? {
+        count_entry(visited)?;
+        let item = item.map_err(|e| e.to_string())?;
+        let project = item.path();
+        if !item.file_type().map_err(|e| e.to_string())?.is_dir() || !hash_name(&project, 64) {
+            continue;
+        }
+        let lock = lock_file(&project)?;
+        match lock.try_lock() {
+            Ok(()) => (),
+            Err(fs::TryLockError::WouldBlock) => {
+                report.skipped_files += 1;
+                continue;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+        let lease = Lease(lock);
+        for source in fs::read_dir(&project).map_err(|e| e.to_string())? {
+            count_entry(visited)?;
+            let source = source.map_err(|e| e.to_string())?;
+            if !source.file_type().map_err(|e| e.to_string())?.is_dir() {
+                continue;
+            }
+            for file in fs::read_dir(source.path()).map_err(|e| e.to_string())? {
+                count_entry(visited)?;
+                let file = file.map_err(|e| e.to_string())?;
+                let meta = file.metadata().map_err(|e| e.to_string())?;
+                // Unlinking a symlink removes the link only, never its target.
+                if meta.is_symlink() {
+                    let _ = fs::remove_file(file.path());
+                } else if meta.is_file() && fs::remove_file(file.path()).is_ok() {
+                    report.removed_bytes = report.removed_bytes.saturating_add(meta.len());
+                    report.removed_files += 1;
+                }
+            }
+            let _ = fs::remove_dir(source.path());
+        }
+        // Release before unlinking: Windows cannot delete a locked, open lease file.
+        drop(lease);
+        let _ = fs::remove_file(project.join(".lease-v1"));
+        let _ = fs::remove_dir(&project);
+    }
+    let _ = fs::remove_dir(namespace);
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     #[test]
-    fn cleanup_recognizes_current_and_legacy_artifacts_only() {
+    fn cleanup_recognizes_known_artifacts_only() {
         for name in [
             "0-512-hayro09.rgba",
             "1-1920-hayro09-straight.rgba",
-            "2-1920-hayro09-crc32.rgba",
-            "3-4096-hayro09-straight-crc32.rgba",
             "4-1920-extraction.json",
         ] {
             assert!(artifact(Path::new(name)), "{name}");
@@ -212,6 +281,7 @@ mod tests {
         for name in [
             "x-512-hayro09.rgba",
             "0-512-other.rgba",
+            "0-512-hayro09-straight-crc32.rgba",
             ".lease-v1",
             "0-512",
         ] {
