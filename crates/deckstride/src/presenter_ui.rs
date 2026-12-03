@@ -2674,6 +2674,7 @@ fn appearance_preferences(ui: &mut Ui, s: &mut Studio) {
         let mut changed = false;
         egui::Grid::new("preferences-appearance-grid")
             .num_columns(2)
+            .min_col_width(PREFERENCE_LABEL_WIDTH)
             .spacing(Vec2::new(12., 8.))
             .show(ui, |ui| {
                 ui.label(tr(&locale, "Theme"));
@@ -2760,7 +2761,26 @@ fn appearance_preferences(ui: &mut Ui, s: &mut Studio) {
                         }
                     });
                 ui.end_row();
+                for (label, color) in [
+                    (
+                        "Page background",
+                        &mut s.settings.slide_colors.page_background,
+                    ),
+                    (
+                        "Fit padding color",
+                        &mut s.settings.slide_colors.fit_padding,
+                    ),
+                ] {
+                    ui.label(tr(&locale, label));
+                    changed |= ui.color_edit_button_srgb(color).changed();
+                    ui.end_row();
+                }
             });
+        ui.small(tr(
+            &locale,
+            "Page background fills transparency; fit padding fills space around the slide.",
+        ));
+        ui.separator();
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
@@ -2805,26 +2825,6 @@ fn appearance_preferences(ui: &mut Ui, s: &mut Studio) {
                     }
                 });
         }
-        ui.separator();
-        for (label, color) in [
-            (
-                "Page background",
-                &mut s.settings.slide_colors.page_background,
-            ),
-            (
-                "Fit padding color",
-                &mut s.settings.slide_colors.fit_padding,
-            ),
-        ] {
-            ui.horizontal(|ui| {
-                ui.label(tr(&locale, label));
-                changed |= ui.color_edit_button_srgb(color).changed();
-            });
-        }
-        ui.small(tr(
-            &locale,
-            "Page background fills transparency; fit padding fills space around the slide.",
-        ));
         if changed {
             s.new_output = true;
             s.save_preferences();
@@ -2851,16 +2851,14 @@ enum PreferencesTab {
     Storage,
 }
 
+/// Minimum width of the label column in Preferences grids, so rows line up.
+const PREFERENCE_LABEL_WIDTH: f32 = 150.;
+
 fn general_preferences(ui: &mut Ui, s: &mut Studio) {
     let locale = ui.ctx().clone();
     appearance_preferences(ui, s);
     ui.add_space(8.);
     layout_section(ui, tr(&locale, "Blank Slides image"), |ui| {
-        ui.label(if s.settings.blank_picture {
-            tr(&locale, "Custom picture selected")
-        } else {
-            tr(&locale, "Solid black")
-        });
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
@@ -2882,6 +2880,12 @@ fn general_preferences(ui: &mut Ui, s: &mut Studio) {
             }
             if s.blank_busy {
                 ui.spinner();
+            } else {
+                ui.weak(if s.settings.blank_picture {
+                    tr(&locale, "Custom picture selected")
+                } else {
+                    tr(&locale, "Solid black")
+                });
             }
         });
         ui.small(tr(
@@ -2915,6 +2919,8 @@ fn performance_preferences(ui: &mut Ui, s: &mut Studio) {
             &locale,
             "RAM budget per process (presenter + output each use this allowance):",
         ));
+        // Leave room for the value box and unit beside the full-width track.
+        ui.spacing_mut().slider_width = (ui.available_width() - 120.).max(120.);
         if ui
             .add(egui::Slider::new(&mut s.settings.buffer_mib, 64..=16384).text("MiB"))
             .changed()
@@ -2927,22 +2933,26 @@ fn performance_preferences(ui: &mut Ui, s: &mut Studio) {
         ));
         ui.separator();
         let mut changed = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr(&locale, "Maximum total size (MiB)"));
-            changed |= ui
-                .add(
-                    egui::DragValue::new(&mut s.settings.disk_cache.max_mib)
-                        .range(64..=1048576)
-                        .speed(64),
-                )
-                .changed();
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr(&locale, "Expire after (days since rendering)"));
-            changed |= ui
-                .add(egui::DragValue::new(&mut s.settings.disk_cache.max_days).range(1..=3650))
-                .changed();
-        });
+        egui::Grid::new("preferences-cache-grid")
+            .num_columns(2)
+            .min_col_width(PREFERENCE_LABEL_WIDTH)
+            .spacing(Vec2::new(12., 8.))
+            .show(ui, |ui| {
+                ui.label(tr(&locale, "Maximum total size (MiB)"));
+                changed |= ui
+                    .add(
+                        egui::DragValue::new(&mut s.settings.disk_cache.max_mib)
+                            .range(64..=1048576)
+                            .speed(64),
+                    )
+                    .changed();
+                ui.end_row();
+                ui.label(tr(&locale, "Expire after (days since rendering)"));
+                changed |= ui
+                    .add(egui::DragValue::new(&mut s.settings.disk_cache.max_days).range(1..=3650))
+                    .changed();
+                ui.end_row();
+            });
         if changed {
             s.remember_cache_policy();
         }
@@ -2984,12 +2994,26 @@ fn storage_preferences(ui: &mut Ui, s: &Studio) {
             "This is the running portable executable. Use its containing folder to find or remove the application.",
         ));
         ui.separator();
-        ui.label(format!(
-            "{}: {}",
-            tr(&locale, "Processed slides"),
-            s.cache_path.display()
-        ));
-        ui.label(format!("Configuration: {}", s.settings_path.display()));
+        egui::Grid::new("preferences-storage-grid")
+            .num_columns(2)
+            .min_col_width(PREFERENCE_LABEL_WIDTH)
+            .spacing(Vec2::new(12., 8.))
+            .show(ui, |ui| {
+                for (label, path) in [
+                    (tr(&locale, "Processed slides"), &s.cache_path),
+                    (tr(&locale, "Configuration"), &s.settings_path),
+                ] {
+                    ui.label(label);
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(path.display().to_string()).monospace(),
+                        )
+                        .selectable(true)
+                        .wrap(),
+                    );
+                    ui.end_row();
+                }
+            });
     });
 }
 
@@ -3003,7 +3027,9 @@ fn preferences_window(ctx: &egui::Context, s: &mut Studio, open: &mut bool) {
         .open(&mut window_open)
         .collapsible(false)
         .resizable(true)
-        .default_size(Vec2::new(620., 760.).min(screen - Vec2::splat(32.)))
+        // Tall enough for the longest tab; the body scrolls on smaller screens or
+        // with the Windows-only section.
+        .default_size(Vec2::new(620., 540.).min(screen - Vec2::splat(32.)))
         .min_size(Vec2::new(360., 320.))
         .max_size((screen - Vec2::splat(24.)).max(Vec2::splat(1.)))
         .show(ctx, |ui| {

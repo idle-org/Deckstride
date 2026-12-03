@@ -22,6 +22,11 @@
     clearer slide labels: a bold number with a coloured **CURRENT** or **SELECTED**
     tag, plus a hover outline and pointer. Rows are now placed at a fixed pitch, which
     removes a jump of about 30 pixels whenever a row scrolled out of view.
+  - Preferences opens at 540 instead of 760 pixels tall, fitting its longest tab
+    without an empty area (the body still scrolls on small screens). Theme, language
+    and the slide colours line up in one column, followed by pack import; the Blank
+    Slides status sits beside its buttons; the RAM budget slider spans the window;
+    and the storage paths are aligned, selectable and fully translated.
   - The Displays window keeps fullscreen choices and **Swap groups** on one row and
     ends with a highlighted **Apply changes** button.
 
