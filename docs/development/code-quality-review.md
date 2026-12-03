@@ -56,8 +56,9 @@ Measured on the same i5-8500 (6 CPUs); see the changelog for each subject.
   prepared in 2.14 s instead of 3.69 s.
 - **Output textures** (0.1.105): the Slides window keeps and preloads neighbouring
   slide textures instead of clearing them on every change (≈14 ms at 1080p, ≈45 ms
-  at 4K saved per change in the software renderer). Physical two-screen behavior
-  still needs operator confirmation.
+  at 4K saved per change in the software renderer). The operator confirmed correct
+  two-screen behavior on Linux with a physical second monitor (2026-12-03); other
+  platforms remain unverified.
 - **Folder images** (0.1.106): SIMD bilinear resizing; a 24-megapixel JPEG slide
   renders cold in 199 ms instead of 442 ms. DCT-scaled JPEG decoding was measured and
   rejected for its ≈40 ms extra gain.

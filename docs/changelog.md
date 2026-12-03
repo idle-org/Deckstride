@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.2.1
+
+- Record operator confirmation of neighbour-texture reuse on two physical screens
+  under Linux; Windows and macOS remain unverified.
+
 ### 0.2.0
 
 - Change the versioning rule: each feature, user-visible behavior or

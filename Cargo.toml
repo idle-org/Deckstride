@@ -23,7 +23,7 @@ uninlined_format_args = "warn"
 unnecessary_semicolon = "warn"
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 license = "MIT"
 repository = "https://proxy.dandaedre.com/gitea/idle-org/deckstride"
