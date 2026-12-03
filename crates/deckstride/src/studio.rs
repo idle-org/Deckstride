@@ -878,14 +878,10 @@ impl Studio {
                     .into();
                 }
             }
+            // Previous/next always reaches the live show, including during display
+            // trials and while notes or file dialogs are open; the native layer
+            // decides which key presses are navigation.
             Action::Navigate { delta, repeated } => {
-                if self.notes_editor.is_some()
-                    || self.notes_import.is_some()
-                    || self.dialog_busy
-                    || self.route_trial.is_some()
-                {
-                    return;
-                }
                 let page = self
                     .requested
                     .saturating_add_signed(delta as isize)
@@ -897,7 +893,7 @@ impl Studio {
                     if repeated {
                         self.navigation_settle = Some(Instant::now() + Duration::from_millis(180));
                     }
-                    self.execute(Action::Go(page));
+                    self.go_to(page);
                 }
             }
             Action::FinishNavigation => {
@@ -912,33 +908,10 @@ impl Studio {
                 }
             }
             Action::Go(page) => {
-                if self.route_trial.is_some() {
-                    return;
-                }
-                if page < self.count() {
-                    self.restart_autoplay();
-                    if page != self.requested
-                        && self.fg_busy
-                        && !self.loading
-                        && self.navigation_settle.is_none()
-                    {
-                        self.fg = Bridge::with_program(
-                            Duration::from_secs(30),
-                            self.worker_program.clone(),
-                        );
-                        self.fg_busy = false;
-                        self.fg_job = None;
-                    }
-                    self.presentation_started = true;
-                    if self.requested != page {
-                        self.set_zoom(crate::zoom::View::default());
-                        self.toolbox.clear();
-                        self.new_overlay = true;
-                        self.presentation_action();
-                    }
-                    self.requested = page;
-                    self.jump.clear();
-                    self.new_output = true;
+                // Explicit jumps (All slides, typed numbers) still wait for a
+                // display trial to be kept or reverted.
+                if self.route_trial.is_none() {
+                    self.go_to(page);
                 }
             }
             Action::Blank => {
@@ -1457,6 +1430,33 @@ impl Studio {
         }
     }
     /// Make a newly opened deck current, resetting all per-document state.
+    /// Show `page` (when it exists): the shared body of explicit jumps and
+    /// previous/next navigation.
+    fn go_to(&mut self, page: usize) {
+        if page < self.count() {
+            self.restart_autoplay();
+            if page != self.requested
+                && self.fg_busy
+                && !self.loading
+                && self.navigation_settle.is_none()
+            {
+                self.fg =
+                    Bridge::with_program(Duration::from_secs(30), self.worker_program.clone());
+                self.fg_busy = false;
+                self.fg_job = None;
+            }
+            self.presentation_started = true;
+            if self.requested != page {
+                self.set_zoom(crate::zoom::View::default());
+                self.toolbox.clear();
+                self.new_overlay = true;
+                self.presentation_action();
+            }
+            self.requested = page;
+            self.jump.clear();
+            self.new_output = true;
+        }
+    }
     fn adopt_deck(&mut self, info: DeckInfo) {
         self.loading = false;
         // Fresh lanes drop stale queued jobs of the previous document.

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### 0.6.0
+
+- **Left and Right always change slides** on the live presentation, from every window,
+  menu and dialog, so nothing on the operator side can interrupt the show:
+  - They now also work while the notes editor, notes import, file chooser, quit
+    confirmation or startup single-screen question is open, and during a display
+    trial (other jumps still wait for Keep or Revert).
+  - Focused sliders and other controls no longer also react to them.
+  - A focused Slides window forwards previous/next to the Presenter through the new
+    optional `request_navigate` acknowledgement field (see the process protocol)
+    instead of ignoring them.
+  - The only exception is a focused text field before the presentation has started,
+    where they move the cursor; once started, they change slides even while typing.
+  - Page Up/Down and Space keep their previous rules.
+
 ### 0.5.2
 
 - Credit Maximilien Rigaut and the Thirsty Boyz (Codex & Claude) in the About window.

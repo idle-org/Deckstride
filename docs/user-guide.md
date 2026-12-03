@@ -135,9 +135,14 @@ display changes, this previews the change with Keep/Revert confirmation. While a
 Presenter is connected, closing a Slides window blanks it; close a Presenter or
 choose Menu → Quit to end the application.
 
-Arrow keys and Page Up/Down navigate from the presenter or All slides, including
-while a presenter menu is open. Space moves forward; Shift+Space moves back. Notes
-editors and Ctrl/Alt/Command combinations retain keyboard priority. Type a 1-based slide
+**Left and Right always change slides** on the live presentation, from every window,
+menu and dialog: Presenter, All slides, Preferences, the notes editor, display trials,
+the quit confirmation and Slides windows (which pass them to the Presenter). The only
+exception is a focused text field before the presentation has started (no slide
+change or Show yet), where they move the text cursor. Once it has started, Left/Right
+change slides even while typing. Page Up/Down and Space (Shift+Space backwards) also
+navigate, but yield to dialogs, the notes editor and display trials. Ctrl/Alt/Command
+combinations are never navigation. Type a 1-based slide
 number then Enter to jump; Backspace edits or clears it. Out-of-range numbers
 do not navigate. Output windows accept B for emergency blanking. Escape never blanks a connected
 show; it requests quit confirmation, reverts a display trial, or closes an orphaned output.
