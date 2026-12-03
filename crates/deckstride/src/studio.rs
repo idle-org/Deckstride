@@ -10,6 +10,8 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
+/// `cache_io` completion tag of preview calibration (cleanup uses 0).
+const CALIBRATION_TAG: u64 = 1;
 #[derive(Clone, Debug)]
 pub struct Monitor {
     pub id: String,
@@ -178,6 +180,8 @@ pub struct Studio {
     notes_pending: bool,
     pending_open: Option<PathBuf>,
     pending_save: bool,
+    /// Target edge whose preview calibration was requested this launch.
+    calibration_edge: Option<u32>,
     pub initialized: bool,
     pub open_path: Option<PathBuf>,
     pub dirty_routes: bool,
@@ -315,6 +319,7 @@ impl Studio {
             notes_pending: false,
             pending_open: None,
             pending_save: false,
+            calibration_edge: None,
             initialized: false,
             open_path,
             dirty_routes: true,
@@ -1213,6 +1218,18 @@ impl Studio {
             }
         }
         while let Ok(c) = self.cache_io.rx.try_recv() {
+            if c.tag == CALIBRATION_TAG {
+                // Failures keep the previous decision; calibration never reports status.
+                if let Ok(calibration) = c
+                    .result
+                    .and_then(|p| p.reply.calibration.ok_or_else(|| "No calibration".into()))
+                    && self.settings.preview_calibration.as_ref() != Some(&calibration)
+                {
+                    self.settings.preview_calibration = Some(calibration);
+                    self.pending_save = true;
+                }
+                continue;
+            }
             self.cache_busy = false;
             self.cache_status = match c.result {
                 Ok(p) => match (p.reply.error, p.reply.cleanup) {
@@ -1629,6 +1646,23 @@ impl Studio {
             self.ram_blocked = false;
             self.new_output = true;
         }
+        // Measure once per target edge per launch, off the input path and after the
+        // first slide request settles; the worker reuses a matching saved result.
+        if self.initialized
+            && !self.monitors.is_empty()
+            && !self.fg_busy
+            && self.calibration_edge != Some(self.target_edge)
+            && self.cache_io.submit(
+                0,
+                CALIBRATION_TAG,
+                Request::CalibratePreview {
+                    edge: self.target_edge,
+                    previous: self.settings.preview_calibration.clone(),
+                },
+            )
+        {
+            self.calibration_edge = Some(self.target_edge);
+        }
         // One startup pass, after source/notes loading and initial rendering settle.
         // Prepared disk artifacts count even when the deck exceeds the RAM budget.
         if self.startup_cache_pending
@@ -1676,7 +1710,11 @@ impl Studio {
         };
         let (epoch, path, cache) = (self.generation, deck.path.clone(), self.cache_path.clone());
         // A missing requested slide first gets a fast low-resolution preview.
-        let request = if foreground && page == self.requested && self.frame(page).is_none() {
+        let preview = foreground
+            && page == self.requested
+            && self.frame(page).is_none()
+            && crate::calibration::wants_preview(self.settings.preview_calibration.as_ref(), edge);
+        let request = if preview {
             Request::Preview {
                 epoch,
                 path,

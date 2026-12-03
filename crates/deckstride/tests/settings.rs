@@ -430,3 +430,34 @@ fn single_screen_preferences_are_additive_bounded_and_roundtrip() {
     s.single_screens = (0..32).map(|i| i.to_string()).collect();
     assert!(s.validate().is_ok());
 }
+
+#[test]
+fn preview_calibration_migrates_round_trips_and_validates() {
+    let legacy: Settings = toml::from_str("version = 1").unwrap();
+    assert!(legacy.preview_calibration.is_none());
+    let mut settings = legacy;
+    let calibration = deckstride::calibration::PreviewCalibration {
+        machine: "Example CPU | 8 CPUs | x86_64".into(),
+        edge: 3840,
+        preview_ms: 4.5,
+        full_ms: 72.25,
+    };
+    settings.preview_calibration = Some(calibration.clone());
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("settings.toml");
+    settings::write(&path, &settings).unwrap();
+    assert_eq!(
+        settings::read(&path).unwrap().preview_calibration,
+        Some(calibration)
+    );
+    let example: Settings = toml::from_str(include_str!(
+        "../../../docs/interfaces/examples/settings-v1.toml"
+    ))
+    .unwrap();
+    example.validate().unwrap();
+    assert!(example.preview_calibration.is_some());
+    let mut invalid = settings.clone();
+    invalid.preview_calibration.as_mut().unwrap().edge = 9000;
+    assert!(invalid.validate().is_err());
+    assert!(settings::write(&path, &invalid).is_err());
+}

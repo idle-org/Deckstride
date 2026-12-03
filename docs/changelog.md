@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 0.1.103
+
+- Decide per machine whether a cold first slide is shown as a quick 512-pixel preview.
+  A background worker silently renders a built-in synthetic slide once per target
+  edge (reusing a saved result for the same machine and edge) and stores
+  `preview_calibration` in settings. Previews are used only when the full render is
+  estimated at ≥ 60 ms (synthetic scale, ≈80–130 ms for real decks) and at least twice
+  the preview cost; fast machines skip the redundant render. Uncalibrated launches
+  keep the previous behavior.
+- Correct the settings documentation that still described the removed rename import.
+
 ### 0.1.102
 
 - Speed up opening and slide preparation with extraction cache v2 (`slides-v2`):

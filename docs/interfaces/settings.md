@@ -3,10 +3,8 @@
 `settings.toml` is stored in `$XDG_CONFIG_HOME/deckstride` (otherwise
 `~/.config/deckstride`) on Linux. `directories::ProjectDirs` with qualifier `com`,
 organization `Beffroi`, application `Deckstride` supplies other platforms' standard
-per-user config/cache directories. On first start after the rename, Deckstride
-copies valid settings from the former application directory when the new file does
-not exist. It keeps using an existing warm slide cache until the new cache has been
-populated, avoiding a forced rerender. The UI reports the actual configuration path.
+per-user config/cache directories. Since 0.1.102, settings from the application's
+former name are no longer imported. The UI reports the actual configuration path.
 There is no separate project file or source-side settings write.
 
 The top-level `version = 1` is mandatory semantically (omitted defaults to 1).
@@ -15,6 +13,17 @@ with an error, without rewriting the bad file. Missing files use defaults. Reads
 bounded to 4 MiB. Writes validate then atomically replace using a same-directory
 flushed temporary file. Unknown fields are ignored and not preserved on round trip.
 
+- `preview_calibration`: optional table, added in 0.1.103 and written only by
+  Deckstride. `machine` (CPU brand, logical CPU count and architecture, 1–256 bytes),
+  `edge` (target pixels, 160–4096), `preview_ms` and `full_ms` (finite milliseconds,
+  0–600000): the fastest of two renders of a built-in synthetic slide at 512 pixels
+  and at `edge`. A background worker measures it once per launch-target edge unless
+  the saved machine and edge match. Cold first slides are rendered as a 512-pixel
+  preview only when the full render, scaled by area to the current target edge, is
+  estimated at ≥ 60 ms and at least twice the preview cost (on the measuring i5-8500
+  the synthetic slide cost 45–75% of real decks). Missing calibration keeps the
+  previous always-preview behavior; invalid values fail validation. Removing the
+  table forces remeasurement.
 - `zoom_keep_fitted_area`: boolean, default false, added in 0.1.55. Missing fields
   migrate to screen-adapting zoom: preserve aspect ratio while expanding into the
   viewport, cropping overflow. True retains the original fitted page area. This

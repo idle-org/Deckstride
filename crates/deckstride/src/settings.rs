@@ -289,6 +289,8 @@ pub struct Settings {
     pub theme_pack: Option<String>,
     pub language: crate::localization::Language,
     pub language_pack: Option<String>,
+    /// Machine-specific preview decision input, measured once by a worker.
+    pub preview_calibration: Option<crate::calibration::PreviewCalibration>,
 }
 /// Choose a per-process decoded-frame budget from available physical RAM.
 /// Prefer 15%, with a soft 512 MiB floor that never exceeds 20% (except the
@@ -342,6 +344,7 @@ impl Default for Settings {
             theme_pack: None,
             language: Default::default(),
             language_pack: None,
+            preview_calibration: None,
         }
     }
 }
@@ -362,6 +365,9 @@ impl Settings {
             return Err("Invalid language or theme pack choice".into());
         }
         self.disk_cache.validate()?;
+        if let Some(calibration) = &self.preview_calibration {
+            calibration.validate()?;
+        }
         if !(64..=16384).contains(&self.buffer_mib) {
             return Err("RAM buffer must be 64–16384 MiB per process".into());
         }

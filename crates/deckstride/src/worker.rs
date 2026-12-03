@@ -98,6 +98,11 @@ pub enum Request {
         owner: Option<isize>,
     },
     SleepTest(u64),
+    /// Measure (or confirm) the cold-preview calibration for a target edge.
+    CalibratePreview {
+        edge: u32,
+        previous: Option<crate::calibration::PreviewCalibration>,
+    },
 }
 #[derive(Default, Serialize, Deserialize)]
 pub struct Reply {
@@ -112,6 +117,7 @@ pub struct Reply {
     pub edge: Option<u32>,
     pub cached: bool,
     pub cleanup: Option<crate::cache::Report>,
+    pub calibration: Option<crate::calibration::PreviewCalibration>,
 }
 pub struct ResultPacket {
     pub reply: Reply,
@@ -341,6 +347,9 @@ pub fn run() -> Result<(), String> {
                     } else {
                         dialog.add_filter("PDF", &["pdf"]).pick_file()
                     };
+                }
+                Request::CalibratePreview { edge, previous } => {
+                    reply.calibration = Some(crate::calibration::calibrate(edge, previous)?);
                 }
                 Request::SleepTest(ms) => std::thread::sleep(Duration::from_millis(ms.min(60_000))),
             }

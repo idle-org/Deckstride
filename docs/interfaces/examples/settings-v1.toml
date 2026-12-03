@@ -60,3 +60,11 @@ slide_progress_height = 40.0
 "Primary#1" = "always_windowed"
 "Secondary#1" = "always_fullscreen"
 "Third#1" = "follow_global"
+
+# Cold-preview calibration (0.1.103+), written by Deckstride after a one-time
+# background measurement; delete it to force remeasurement.
+[preview_calibration]
+machine = "Example CPU | 8 CPUs | x86_64"
+edge = 3840
+preview_ms = 4.5
+full_ms = 72.25
