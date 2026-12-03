@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 0.2.2
+
+- Make the output shutdown test reliable on CI agents such as FreeBSD: its stand-in
+  host script is written beside the test binary instead of a possibly `noexec`
+  temporary directory, a spawn that hits `ETXTBSY` (a parallel test's fork briefly
+  holding the script open) is retried, and any other spawn failure now reports the
+  operating-system error instead of only "output did not spawn".
+- Fix a FreeBSD-only `ignored_unit_patterns` Clippy error in the sleep-inhibition
+  helper, where the guard is `()` without a native backend. The workspace was
+  checked with Clippy for `x86_64-unknown-freebsd` to find all such findings at once.
+
 ### 0.2.1
 
 - Record operator confirmation of neighbour-texture reuse on two physical screens
