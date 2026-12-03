@@ -397,23 +397,48 @@ mod shutdown_tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
 
+    /// Start an output link on `program` and return it with its child PID.
+    ///
+    /// A script written just before it is executed can fail with `ETXTBSY` while a
+    /// parallel test's fork still holds the write descriptor, so that error is retried.
+    /// Any other spawn error fails the test with the operating system's message.
+    fn spawned(program: &std::path::Path) -> (OutputLink, u32) {
+        let busy = format!("os error {}", libc::ETXTBSY);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let link = OutputLink::with_program(program.to_owned());
+            loop {
+                let pid = link.child.lock().unwrap().as_ref().map(Child::id);
+                if let Some(pid) = pid {
+                    return (link, pid);
+                }
+                if let Ok(ack) = link.rx.try_recv() {
+                    assert!(
+                        ack.status.contains(&busy) && Instant::now() < deadline,
+                        "output did not spawn: {}",
+                        ack.status
+                    );
+                    break;
+                }
+                assert!(Instant::now() < deadline, "output did not spawn in time");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     #[test]
     fn shutdown_and_drop_reap_output_even_when_its_input_pipe_is_full() {
-        let temp = tempfile::tempdir().unwrap();
+        // Beside the test binary rather than in the system temporary directory, which
+        // some CI agents (e.g. FreeBSD) mount without execute permission.
+        let scratch = std::env::current_exe().unwrap();
+        let temp = tempfile::tempdir_in(scratch.parent().unwrap()).unwrap();
         let program = temp.path().join("unresponsive-output");
         std::fs::write(&program, "#!/bin/sh\nexec sleep 60\n").unwrap();
         std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o700)).unwrap();
         for explicit in [true, false] {
-            let mut link = OutputLink::with_program(program.clone());
+            let (mut link, pid) = spawned(&program);
             let child = link.child.clone();
-            let deadline = Instant::now() + Duration::from_secs(5);
-            let pid = loop {
-                if let Some(process) = child.lock().unwrap().as_ref() {
-                    break process.id();
-                }
-                assert!(Instant::now() < deadline, "output did not spawn");
-                std::thread::sleep(Duration::from_millis(10));
-            };
             link.tx
                 .send(HostState {
                     monitors: vec!["x".repeat(2 * 1024 * 1024)],
