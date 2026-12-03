@@ -312,6 +312,10 @@ pub fn theme(ctx: &Context) {
         style
             .text_styles
             .insert(egui::TextStyle::Body, FontId::proportional(15.));
+        // egui's 9-point default made hints and status lines hard to read.
+        style
+            .text_styles
+            .insert(egui::TextStyle::Small, FontId::proportional(12.5));
     });
 }
 fn fullscreen_button(ui: &mut Ui, s: &mut Studio) {
@@ -564,6 +568,8 @@ fn layout_section(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
             content(ui);
         });
 }
+/// One layout row: a left-aligned visibility checkbox in a fixed column, then a
+/// whole-number size slider with its unit (the size's meaning is on hover).
 fn widget(
     ui: &mut Ui,
     label: &str,
@@ -573,14 +579,50 @@ fn widget(
     size_label: &str,
 ) {
     let locale = ui.ctx().clone();
-    ui.spacing_mut().slider_width = (ui.available_width() - 155.).clamp(60., 160.);
-    ui.horizontal_wrapped(|ui| {
-        ui.add_sized([150., 30.], egui::Checkbox::new(&mut w.show, label));
+    let suffix = match size_label {
+        "Space (%)" => " %",
+        "Text size" => " px",
+        _ => "",
+    };
+    ui.spacing_mut().slider_width = (ui.available_width() - 250.).clamp(80., 220.);
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            Vec2::new(170., ui.spacing().interact_size.y),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(170.);
+                ui.checkbox(&mut w.show, label);
+            },
+        );
         ui.add_enabled(
             w.show,
-            egui::Slider::new(&mut w.size, min..=max).text(tr(&locale, size_label)),
-        );
+            egui::Slider::new(&mut w.size, min..=max)
+                .step_by(1.)
+                .fixed_decimals(0)
+                .suffix(suffix),
+        )
+        .on_hover_text(tr(&locale, size_label));
     });
+}
+
+/// The built-in layout presets, each derived from the default layout.
+fn layout_presets() -> [(&'static str, Layout); 3] {
+    let balanced = Layout::default();
+    let mut slide_focus = Layout::default();
+    slide_focus.previous.show = false;
+    slide_focus.next.show = false;
+    slide_focus.notes.show = false;
+    slide_focus.elapsed.show = false;
+    slide_focus.clock.show = false;
+    let mut notes_first = Layout::default();
+    notes_first.notes.show = true;
+    notes_first.notes.size = 60.;
+    notes_first.previous.show = false;
+    [
+        ("Balanced", balanced),
+        ("Slide focus", slide_focus),
+        ("Notes first", notes_first),
+    ]
 }
 fn timer_buttons(ui: &mut Ui, s: &mut Studio) {
     let locale = ui.ctx().clone();
@@ -1441,23 +1483,28 @@ fn presenter_header(
                             .show(ui, |ui| menu(ui, s, &mut view.preferences_open));
                     });
                 view.menu_open = menu_open;
+                // Groups: setup, presenting aids, timer, then output visibility.
+                ui.separator();
                 if ui.button(tr(ctx, "Displays")).clicked() {
                     s.begin_display_edit();
                 }
+                if !single && ui.button(tr(ctx, "Layout")).clicked() {
+                    view.layout_open = !view.layout_open;
+                }
+                fullscreen_button(ui, s);
+                ui.separator();
                 button(
                     ui,
                     tr(ctx, "All slides"),
                     Action::OpenBrowser,
                     &mut s.actions,
                 );
-                if !single && ui.button(tr(ctx, "Layout")).clicked() {
-                    view.layout_open = !view.layout_open;
-                }
                 if ui.button(tr(ctx, "Tools")).clicked() {
                     s.toolbox.open = !s.toolbox.open;
                 }
-                fullscreen_button(ui, s);
+                ui.separator();
                 timer_buttons(ui, s);
+                ui.separator();
                 let inactive =
                     s.blanked || (!single && s.routes.presentation.is_empty()) || s.count() == 0;
                 let color = if inactive {
@@ -1644,6 +1691,9 @@ fn layout_editor(
     egui::Window::new(tr(ctx, "Presenter layout"))
         .id(egui::Id::new("layout-window"))
         .open(&mut open)
+        // Open on the right so the current slide it edits stays in view.
+        .pivot(egui::Align2::RIGHT_TOP)
+        .default_pos(ctx.content_rect().right_top() + Vec2::new(-16., 16.))
         .default_size(Vec2::new(560., 680.).min(ctx.content_rect().size() - Vec2::splat(48.)))
         .min_size(Vec2::new(320., 320.))
         .max_size((ctx.content_rect().size() - Vec2::splat(32.)).max(Vec2::splat(1.)))
@@ -1701,21 +1751,14 @@ fn layout_editor(
                 .show(ui, |ui| {
                     layout_section(ui, tr(ctx, "Start with a preset"), |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            if ui.button(tr(ctx, "Balanced")).clicked() {
-                                *layout = Layout::default();
-                            }
-                            if ui.button(tr(ctx, "Slide focus")).clicked() {
-                                *layout = Layout::default();
-                                layout.previous.show = false;
-                                layout.next.show = false;
-                                layout.notes.show = false;
-                                layout.elapsed.show = false;
-                                layout.clock.show = false;
-                            }
-                            if ui.button(tr(ctx, "Notes first")).clicked() {
-                                layout.notes.show = true;
-                                layout.notes.size = 60.;
-                                layout.previous.show = false;
+                            // The matching preset stays highlighted until edited.
+                            for (name, preset) in layout_presets() {
+                                if ui
+                                    .selectable_label(*layout == preset, tr(ctx, name))
+                                    .clicked()
+                                {
+                                    *layout = preset;
+                                }
                             }
                         });
                     });
@@ -1799,6 +1842,9 @@ fn layout_editor(
                         ui.add_enabled(
                             layout.slide_progress,
                             egui::Slider::new(&mut layout.slide_progress_height, 8. ..=120.)
+                                .step_by(1.)
+                                .fixed_decimals(0)
+                                .suffix(" px")
                                 .text(tr(ctx, "Bar height")),
                         );
                     });
@@ -1974,25 +2020,21 @@ fn displays_window(ctx: &Context, s: &mut Studio) {
                     });
                 ui.add_space(8.);
             }
-            if ui.button(tr(ctx, "Swap groups")).clicked()
-                && !s.draft_routes.presentation.is_empty()
-            {
-                s.swap_draft_groups();
-            }
-            ui.checkbox(
-                &mut s.draft_presenter_fullscreen,
-                tr(ctx, "Presenter fullscreen"),
-            );
-            ui.checkbox(
-                &mut s.draft_presentation_fullscreen,
-                tr(ctx, "Slides fullscreen"),
-            );
-            button(
-                ui,
-                tr(ctx, "Apply changes"),
-                Action::ApplyRoutes,
-                &mut s.actions,
-            );
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(
+                    &mut s.draft_presenter_fullscreen,
+                    tr(ctx, "Presenter fullscreen"),
+                );
+                ui.checkbox(
+                    &mut s.draft_presentation_fullscreen,
+                    tr(ctx, "Slides fullscreen"),
+                );
+                if ui.button(tr(ctx, "Swap groups")).clicked()
+                    && !s.draft_routes.presentation.is_empty()
+                {
+                    s.swap_draft_groups();
+                }
+            });
             ui.small(tr(
                 ctx,
                 "Output visibility is preserved while previewing display changes.",
@@ -2004,6 +2046,17 @@ fn displays_window(ctx: &Context, s: &mut Studio) {
                     ui.visuals().warn_fg_color,
                     tr(ctx, "Window positioning can be unreliable in windowed mode, especially on Linux. Switch back to fullscreen if you experience positioning issues."),
                 );
+            }
+            ui.separator();
+            // The one action that changes screens is the window's primary button.
+            if ui
+                .add(
+                    egui::Button::new(egui::RichText::new(tr(ctx, "Apply changes")).strong())
+                        .fill(ui.visuals().selection.bg_fill),
+                )
+                .clicked()
+            {
+                s.actions.push(Action::ApplyRoutes);
             }
         });
     s.displays_open &= open;
@@ -3189,5 +3242,30 @@ fn single_slide(
             }
             slide_tools(ui, s, screen, dimensions);
         }
+    }
+}
+
+#[cfg(test)]
+mod layout_preset_tests {
+    use super::*;
+
+    #[test]
+    fn presets_are_distinct_defaults_and_match_only_when_unchanged() {
+        let presets = layout_presets();
+        assert_eq!(presets[0].1, Layout::default(), "Balanced is the default");
+        for (i, (name, a)) in presets.iter().enumerate() {
+            for (other, b) in presets.iter().skip(i + 1) {
+                assert_ne!(a, b, "{name} and {other} must differ");
+            }
+        }
+        // Applying a preset twice gives the same layout; any edit clears the match.
+        let (_, mut notes_first) = presets[2].clone();
+        assert_eq!(notes_first, layout_presets()[2].1);
+        notes_first.notes.size += 1.;
+        assert!(
+            layout_presets()
+                .iter()
+                .all(|(_, preset)| *preset != notes_first)
+        );
     }
 }

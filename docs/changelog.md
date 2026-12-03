@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### 0.3.0
+
+- Improve the presenter menus after reviewing every window in headless screenshots:
+  - Hints, status lines, the menu's "Quick settings" heading and display resolutions
+    use a readable 12.5-point small text instead of egui's 9-point default.
+  - The Layout window opens on the right, beside the current slide it edits. Its
+    checkboxes form an aligned column, sliders show whole numbers with units (`%`,
+    `px`) and explain themselves on hover, and the active preset is highlighted.
+    Presets now always start from the default layout, so **Notes first** no longer
+    keeps unrelated earlier edits.
+  - The header groups its buttons (menu, screen setup, presenting aids, timer,
+    output visibility) with separators.
+  - The Displays window keeps fullscreen choices and **Swap groups** on one row and
+    ends with a highlighted **Apply changes** button.
+
 ### 0.2.1
 
 - Record operator confirmation of neighbour-texture reuse on two physical screens

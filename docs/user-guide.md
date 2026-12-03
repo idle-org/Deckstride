@@ -170,6 +170,15 @@ Each Presenter screen has its own Layout controls and saved layout. Open Layout 
 any Presenter, then use **Edit layout for** to choose the Presenter screen you want
 to customize. Changes appear on that screen immediately. Presets, widget
 visibility/sizes/positions and header/footer settings affect only the selected screen.
+The Layout window opens on the right so the current slide stays visible. A preset
+(**Balanced**, **Slide focus**, **Notes first**) always starts from the default
+layout and stays highlighted until you change a setting. Slide sizes are relative to
+each other; notes size is its share of the screen height (%), and timer text sizes are
+in pixels. Hover a slider to see what it controls.
+
+The header groups its buttons: **Menu**; screen setup (**Displays**, **Layout**,
+fullscreen); presenting aids (**All slides**, **Tools**); the timer; and finally
+**Blank slides**/**Show slides** with its output indicator.
 
 Layout independently enables and sizes previous/current/next slides, notes, elapsed
 time and the local HH:MM clock. Hidden widgets release their space. Notes wrap and
