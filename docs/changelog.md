@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### 0.1.105
+
+- Keep slide textures on the Slides window across slide changes instead of clearing
+  every texture: the new slide, its buffered neighbours and the blank picture are
+  retained, and after a slide is shown the window uploads one missing buffered
+  neighbour per redraw. Next/previous then skip the texture conversion (measured in
+  the software renderer at ≈14 ms per change at 1920×1080 and ≈45 ms at 3840×2160).
+  Texture memory stays bounded to about three slides per window.
+
 ### 0.1.104
 
 - Prepare decks in parallel: background rendering uses half the logical CPUs (1–4
