@@ -139,6 +139,15 @@ flushed temporary file. Unknown fields are ignored and not preserved on round tr
 - `routes.presenter` and `routes.presentation`: arrays of monitor identifiers
   (`native-name#occurrence`), disjoint and unique, at most 32 entries combined.
   Saved preferences are not overwritten by temporary missing-monitor fallback.
+- `recent_documents`: optional array added in 0.5.0, default empty. Up to 10
+  distinct UTF-8 paths (1–4096 bytes each) of PDFs or picture folders, newest
+  first, written when a document opens successfully and shown in
+  **Menu → Open recent**. Deckstride stores absolute paths (made absolute without
+  disk access) and skips non-UTF-8 paths; relative entries are accepted and open
+  relative to the working directory. Entries are not checked on disk when the menu
+  is drawn: a missing file fails like any other open and the current document stays
+  loaded. **Clear recent** empties the list; more than 10 or duplicate entries fail
+  validation.
 - `single_screens`: optional array added in 0.1.89, default empty. Up to 32 unique
   monitor IDs, each a nonempty UTF-8 string of at most 1024 bytes; no units.
   A marker is active only while its monitor is in `routes.presenter`; those

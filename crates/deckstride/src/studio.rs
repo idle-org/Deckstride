@@ -1486,6 +1486,8 @@ impl Studio {
         self.status = info.warnings.first().cloned().unwrap_or_else(|| {
             format!("Opened {} slides. Preparing first slide…", info.names.len())
         });
+        self.settings.remember_document(&info.path);
+        self.save_preferences();
         self.deck = Some(info);
         self.blanked = !self.settings.auto_show;
         self.new_output = true;

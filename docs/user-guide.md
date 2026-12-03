@@ -300,7 +300,12 @@ dependency/font notices without launching a window.
 
 ## Appearance and language
 
-Menu opens a dropdown below its button; click outside to dismiss it.
+Menu opens a dropdown below its button; click outside to dismiss it. It is grouped
+as documents (**Open PDF…**, **Open picture folder…**, **Open recent**, **Import
+notes…**, **Edit notes…**), **Autoplay**, quick settings, then **Preferences…** and
+**About Deckstride…**, and finally **Quit**. **Open recent** lists the last 10 PDFs and
+picture folders that opened successfully, newest first (hover for the full path);
+**Clear recent** empties it.
 Page zoom, fitted-area zoom and automatic Slides output stay in this dropdown for
 quick access. **Preferences…** opens a separate resizable window for blank-output
 artwork, RAM and cache controls, preparation/storage details and Windows integration.
@@ -417,7 +422,7 @@ annotation notes. Missing page entries fall back to the PDF; an empty entry hide
 its embedded notes. For an image folder, the named file sits beside the folder and
 uses image filenames as keys. See the [notes format](interfaces/presentation-notes.md).
 
-**Double-click the notes pane** to edit that slide. If the named notes file does not
+**Double-click the notes pane** (or choose **Menu → Edit notes…**) to edit that slide. If the named notes file does not
 exist, Deckstride creates it with all notes found across the presentation before
 opening the editable text. Creation and saving happen in the background.
 

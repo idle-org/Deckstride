@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### 0.5.0
+
+- Add **Menu → Open recent** with the last 10 successfully opened PDFs and picture
+  folders (newest first, full path on hover) and **Clear recent**. They are stored
+  in the new optional `recent_documents` settings field (see
+  [settings](interfaces/settings.md)); existing settings files load unchanged.
+- Reorganize the Menu into documents, Autoplay, quick settings,
+  Preferences/About and Quit. Preferences and About no longer sit between the quick
+  settings, and **Page zoom** follows the zoom checkboxes it belongs to.
+- Add **Menu → Edit notes…**; notes editing was only reachable by double-clicking
+  the notes pane.
+- Fix the Menu being cut off around 400 pixels: **Quit** and, with zoom enabled,
+  more items were hidden below a scroll even on tall screens. The menu now uses the
+  free screen height and only scrolls when it does not fit.
+- Disable **Keep fitted page area when zooming** while page zoom is off, and translate
+  the right-click **Revert display change** item.
+
 ### 0.4.0
 
 - Add **Menu → About Deckstride…**: the version, source commit, build target and

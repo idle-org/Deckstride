@@ -2591,3 +2591,45 @@ fn about_window_shows_the_build_and_closes() {
     let output = frame(vec![]);
     assert!(shown(&output, &build).is_none(), "Close hides About");
 }
+
+#[test]
+fn whole_menu_is_visible_when_the_screen_has_room() {
+    fn find(shape: &egui::Shape, text: &str) -> Option<Rect> {
+        match shape {
+            egui::Shape::Text(label) if label.galley.text() == text => {
+                Some(Rect::from_min_size(label.pos, label.galley.size()))
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, text)),
+            _ => None,
+        }
+    }
+    let ctx = Context::default();
+    // The application theme's spacing makes the menu tall enough to matter.
+    presenter_ui::theme(&ctx);
+    let mut s = studio();
+    s.menu_open = true;
+    // Zoom adds the Page zoom submenu, making the menu its tallest.
+    s.settings.zoom_enabled = true;
+    s.settings.recent_documents = vec!["/talks/a.pdf".into()];
+    let mut ui = UiState::default();
+    let mut output = ctx.run_ui(input(Vec2::new(1600., 900.)), |root| {
+        presenter_ui::presenter(root, &mut s, &mut ui);
+    });
+    for _ in 0..3 {
+        output = ctx.run_ui(input(Vec2::new(1600., 900.)), |root| {
+            presenter_ui::presenter(root, &mut s, &mut ui);
+        });
+    }
+    for item in [
+        "Open recent",
+        "Edit notes…",
+        "Page zoom",
+        "About Deckstride…",
+        "Quit",
+    ] {
+        let visible = output.shapes.iter().any(|clipped| {
+            find(&clipped.shape, item).is_some_and(|rect| clipped.clip_rect.contains_rect(rect))
+        });
+        assert!(visible, "{item} must be visible without scrolling the menu");
+    }
+}

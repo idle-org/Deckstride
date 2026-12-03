@@ -988,7 +988,7 @@ fn presenter_view(
             s.actions.push(Action::SwapRoutes);
             ui.close();
         }
-        if s.route_trial.is_some() && ui.button("Revert display change").clicked() {
+        if s.route_trial.is_some() && ui.button(tr(&locale, "Revert display change")).clicked() {
             s.actions.push(Action::RevertRoutes);
             ui.close();
         }
@@ -1553,8 +1553,12 @@ fn presenter_header(
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .open_bool(&mut menu_open)
                     .show(|ui| {
+                        // The popup offers its scroll area less than the free screen
+                        // height; ask for all of it so the whole menu shows when it fits.
+                        let room = (screen.bottom() - trigger.rect.bottom() - 16.).max(80.);
                         egui::ScrollArea::vertical()
-                            .max_height((screen.bottom() - trigger.rect.bottom() - 16.).max(80.))
+                            .max_height(room)
+                            .min_scrolled_height(room)
                             .show(ui, |ui| {
                                 menu(ui, s, &mut view.preferences_open, &mut view.about_open);
                             });
@@ -3163,6 +3167,46 @@ fn preferences_window(ctx: &egui::Context, s: &mut Studio, open: &mut bool) {
     *open = window_open && !close_requested;
 }
 
+/// Menu → Open recent: previously opened PDFs and picture folders, newest first.
+/// Entries are not checked on disk here; a missing file fails like any other open
+/// and the current document stays loaded.
+fn recent_documents_menu(ui: &mut Ui, s: &mut Studio) {
+    let locale = ui.ctx().clone();
+    ui.add_enabled_ui(!s.settings.recent_documents.is_empty(), |ui| {
+        ui.menu_button(tr(&locale, "Open recent"), |ui| {
+            ui.set_min_width(280.);
+            let current = s.deck.as_ref().map(|deck| deck.path.clone());
+            let mut open = None;
+            for path in &s.settings.recent_documents {
+                let name = path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                let is_current = current
+                    .as_deref()
+                    .and_then(|deck| std::path::absolute(deck).ok())
+                    .is_some_and(|deck| deck == *path);
+                if ui
+                    .selectable_label(is_current, name)
+                    .on_hover_text(path.display().to_string())
+                    .clicked()
+                {
+                    open = Some(path.clone());
+                }
+            }
+            ui.separator();
+            if ui.button(tr(&locale, "Clear recent")).clicked() {
+                s.settings.recent_documents.clear();
+                s.save_preferences();
+                ui.close();
+            }
+            if let Some(path) = open {
+                s.actions.push(Action::Open(path));
+            }
+        });
+    });
+}
+
 fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool, about_open: &mut bool) {
     let locale = ui.ctx().clone();
     ui.set_min_width(260.);
@@ -3180,6 +3224,7 @@ fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool, about_open: &m
             Action::Pick(true),
             &mut s.actions,
         );
+        recent_documents_menu(ui, s);
     });
     if s.dialog_busy {
         ui.label(tr(&locale, "File chooser already open"));
@@ -3197,6 +3242,15 @@ fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool, about_open: &m
                 Action::PickNotes,
                 &mut s.actions,
             );
+            // Otherwise only reachable by double-clicking the notes pane.
+            ui.add_enabled_ui(s.count() > 0, |ui| {
+                button(
+                    ui,
+                    tr(&locale, "Edit notes…"),
+                    Action::EditNotes,
+                    &mut s.actions,
+                );
+            });
         },
     );
     ui.separator();
@@ -3244,31 +3298,17 @@ fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool, about_open: &m
         s.enable_zoom(enabled);
     }
     if ui
-        .checkbox(
-            &mut s.settings.zoom_keep_fitted_area,
-            tr(&locale, "Keep fitted page area when zooming"),
+        .add_enabled(
+            s.settings.zoom_enabled,
+            egui::Checkbox::new(
+                &mut s.settings.zoom_keep_fitted_area,
+                tr(&locale, "Keep fitted page area when zooming"),
+            ),
         )
         .changed()
     {
         s.set_zoom(s.zoom.view);
         s.save_preferences();
-    }
-    if ui
-        .checkbox(
-            &mut s.settings.auto_show,
-            tr(&locale, "Show slides automatically when opening a document"),
-        )
-        .changed()
-    {
-        s.save_preferences();
-    }
-    if ui.button(tr(&locale, "Preferences…")).clicked() {
-        *preferences_open = true;
-        ui.close();
-    }
-    if ui.button(tr(&locale, "About Deckstride…")).clicked() {
-        *about_open = true;
-        ui.close();
     }
     if s.settings.zoom_enabled {
         ui.menu_button(tr(&locale, "Page zoom"), |ui| {
@@ -3291,6 +3331,24 @@ fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool, about_open: &m
                 "Use the current slide preview or a Slides screen. Changing slides resets zoom.",
             ));
         });
+    }
+    if ui
+        .checkbox(
+            &mut s.settings.auto_show,
+            tr(&locale, "Show slides automatically when opening a document"),
+        )
+        .changed()
+    {
+        s.save_preferences();
+    }
+    ui.separator();
+    if ui.button(tr(&locale, "Preferences…")).clicked() {
+        *preferences_open = true;
+        ui.close();
+    }
+    if ui.button(tr(&locale, "About Deckstride…")).clicked() {
+        *about_open = true;
+        ui.close();
     }
     ui.separator();
     button(ui, tr(&locale, "Quit"), Action::Exit, &mut s.actions);
