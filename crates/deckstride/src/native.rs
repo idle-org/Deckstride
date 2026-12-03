@@ -7,6 +7,7 @@ use crate::{
     worker::{self, Bridge, Request},
 };
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
+use std::ops::ControlFlow as Flow;
 use std::{
     collections::{HashMap, HashSet},
     num::NonZeroU32,
@@ -1203,7 +1204,8 @@ impl App {
             self.redraw();
         }
     }
-    fn poll(&mut self, el: &ActiveEventLoop) {
+    /// Advance the operator studio and forward its state to outputs; true to repaint.
+    fn poll_studio(&mut self, el: &ActiveEventLoop) -> bool {
         let mut repaint = false;
         if let Some(s) = &mut self.studio {
             repaint |= s.new_zoom || s.new_overlay || std::mem::take(&mut s.presenter_views_dirty);
@@ -1412,6 +1414,12 @@ impl App {
                     s.route_trial.as_ref().map(|trial| trial.id),
                 );
         }
+        repaint
+    }
+    /// Apply output-host commands, picture loads and frame reads; continues with
+    /// whether to repaint, or breaks when the event loop is exiting.
+    fn poll_host(&mut self, el: &ActiveEventLoop) -> Flow<(), bool> {
+        let mut repaint = false;
         if let Some(host) = &mut self.host {
             loop {
                 let mut state = match host.commands.try_recv() {
@@ -1450,7 +1458,7 @@ impl App {
                 repaint = true;
                 if state.quit {
                     el.exit();
-                    return;
+                    return Flow::Break(());
                 }
                 if state.frame.as_ref().map(|f| &f.path)
                     != host.state.frame.as_ref().map(|f| &f.path)
@@ -1522,7 +1530,7 @@ impl App {
             }
             if !host.parent_connected && (host.close_requested || self.windows.is_empty()) {
                 el.exit();
-                return;
+                return Flow::Break(());
             }
             while let Ok(c) = host.reader.rx.try_recv() {
                 repaint = true;
@@ -1611,6 +1619,14 @@ impl App {
                     break;
                 }
             }
+        }
+        Flow::Continue(repaint)
+    }
+    fn poll(&mut self, el: &ActiveEventLoop) {
+        let mut repaint = self.poll_studio(el);
+        match self.poll_host(el) {
+            Flow::Break(()) => return,
+            Flow::Continue(host_repaint) => repaint |= host_repaint,
         }
         if let Some(lease) = &self.lease {
             while let Ok(status) = lease.status.try_recv() {

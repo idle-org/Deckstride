@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+### 0.1.108
+
+- Split the longest functions without behavior changes:
+  - `Studio::poll` (497 lines) is now a sequence of named steps, one per worker
+    channel, then scheduling, target-edge updates and maintenance. Deck adoption and
+    the three longest actions moved into methods.
+  - The native `poll` (437 lines) is split into studio and output-host halves.
+  - `presenter_view` (1,050 lines) is split into slide panes, previews, notes, header,
+    footer, layout editor and Displays window, sharing a per-frame `Chrome` geometry
+    struct.
+  - The longest function is now the 406-line action dispatch `match`, whose arms are
+    all short.
+
 ### 0.1.107
 
 - Move the built-in French, Spanish, Japanese, Simplified Chinese, German and

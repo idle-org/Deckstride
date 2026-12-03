@@ -615,6 +615,108 @@ impl Studio {
             false
         }
     }
+    /// Store a presenter layout for one display, per project or as its default.
+    fn save_display_layout(&mut self, display: String, project: bool, mut layout: Layout) {
+        if !self.ensure_display_profile(&display) {
+            return;
+        }
+        let key = self.project();
+        // Timer behavior remains shared; only its appearance belongs to a monitor.
+        layout.timer_mode = self.layout.timer_mode;
+        layout.countdown_seconds = self.layout.countdown_seconds;
+        layout.timer_autostart = self.layout.timer_autostart;
+        if project {
+            let total: usize = self
+                .settings
+                .display_layouts
+                .values()
+                .map(|p| p.projects.len())
+                .sum();
+            if total >= 4096
+                && !self.settings.display_layouts[&display]
+                    .projects
+                    .contains_key(&key)
+            {
+                self.status = "Too many saved display/project layouts.".into();
+                return;
+            }
+            let mut shared = self.settings.for_project(&key);
+            shared.timer_mode = layout.timer_mode;
+            shared.countdown_seconds = layout.countdown_seconds;
+            shared.timer_autostart = layout.timer_autostart;
+            self.settings.projects.insert(key.clone(), shared);
+            self.settings
+                .display_layouts
+                .get_mut(&display)
+                .unwrap()
+                .projects
+                .insert(key, layout);
+        } else {
+            self.settings.layout.timer_mode = layout.timer_mode;
+            self.settings.layout.countdown_seconds = layout.countdown_seconds;
+            self.settings.layout.timer_autostart = layout.timer_autostart;
+            self.settings
+                .display_layouts
+                .get_mut(&display)
+                .unwrap()
+                .layout = layout;
+        }
+        self.pending_save = true;
+    }
+    /// Quit after a confirmed exit request unless something must finish first.
+    fn confirm_exit(&mut self) {
+        if self.quit_confirmation {
+            if let Some(reason) = self.quit_block_reason() {
+                self.status = reason.into();
+            } else {
+                self.quit_confirmation = false;
+                self.close_requested = true;
+            }
+        }
+    }
+    /// Apply the draft display routes, starting a timed Keep/Revert trial when needed.
+    fn apply_routes(&mut self) {
+        if !self.initialized {
+            return;
+        }
+        if self.route_trial.is_some() {
+            return;
+        }
+        if self.draft_routes.presenter.is_empty() {
+            self.status = "Choose at least one presenter or single-screen display.".into();
+        } else if let Err(e) = crate::settings::validate_single_screens(&self.draft_single_screens)
+        {
+            self.status = e;
+        } else if let Err(e) = crate::settings::validate_screen_modes(&self.draft_screen_modes) {
+            self.status = e;
+        } else if let Err(e) = self.draft_routes.validate() {
+            self.status = e;
+        } else if self
+            .draft_routes
+            .presenter
+            .iter()
+            .chain(&self.draft_routes.presentation)
+            .any(|id| !self.monitors.iter().any(|m| &m.id == id))
+        {
+            self.status = "A selected display is no longer connected.".into();
+        } else {
+            self.startup_single_screen = None;
+            self.next_route_trial += 1;
+            self.route_trial = Some(RouteTrial {
+                id: self.next_route_trial,
+                deadline: Instant::now() + Duration::from_secs(15),
+                previous: self.routes.clone(),
+                presenter_fullscreen: self.draft_presenter_fullscreen,
+                presentation_fullscreen: self.draft_presentation_fullscreen,
+                screen_modes: self.draft_screen_modes.clone(),
+                single_screens: self.draft_single_screens.clone(),
+            });
+            self.routes = self.draft_routes.clone();
+            self.dirty_routes = true;
+            self.displays_open = false;
+            self.new_output = true;
+        }
+    }
     pub fn execute(&mut self, action: Action) {
         match action {
             Action::Open(path) => {
@@ -847,54 +949,8 @@ impl Studio {
             Action::SaveDisplayLayout {
                 display,
                 project,
-                mut layout,
-            } => {
-                if !self.ensure_display_profile(&display) {
-                    return;
-                }
-                let key = self.project();
-                // Timer behavior remains shared; only its appearance belongs to a monitor.
-                layout.timer_mode = self.layout.timer_mode;
-                layout.countdown_seconds = self.layout.countdown_seconds;
-                layout.timer_autostart = self.layout.timer_autostart;
-                if project {
-                    let total: usize = self
-                        .settings
-                        .display_layouts
-                        .values()
-                        .map(|p| p.projects.len())
-                        .sum();
-                    if total >= 4096
-                        && !self.settings.display_layouts[&display]
-                            .projects
-                            .contains_key(&key)
-                    {
-                        self.status = "Too many saved display/project layouts.".into();
-                        return;
-                    }
-                    let mut shared = self.settings.for_project(&key);
-                    shared.timer_mode = layout.timer_mode;
-                    shared.countdown_seconds = layout.countdown_seconds;
-                    shared.timer_autostart = layout.timer_autostart;
-                    self.settings.projects.insert(key.clone(), shared);
-                    self.settings
-                        .display_layouts
-                        .get_mut(&display)
-                        .unwrap()
-                        .projects
-                        .insert(key, layout);
-                } else {
-                    self.settings.layout.timer_mode = layout.timer_mode;
-                    self.settings.layout.countdown_seconds = layout.countdown_seconds;
-                    self.settings.layout.timer_autostart = layout.timer_autostart;
-                    self.settings
-                        .display_layouts
-                        .get_mut(&display)
-                        .unwrap()
-                        .layout = layout;
-                }
-                self.pending_save = true;
-            }
+                layout,
+            } => self.save_display_layout(display, project, layout),
             Action::UseDisplayDefault(display) => {
                 if !self.ensure_display_profile(&display) {
                     return;
@@ -947,51 +1003,7 @@ impl Studio {
                     self.execute(Action::ApplyRoutes);
                 }
             }
-            Action::ApplyRoutes => {
-                if !self.initialized {
-                    return;
-                }
-                if self.route_trial.is_some() {
-                    return;
-                }
-                if self.draft_routes.presenter.is_empty() {
-                    self.status = "Choose at least one presenter or single-screen display.".into();
-                } else if let Err(e) =
-                    crate::settings::validate_single_screens(&self.draft_single_screens)
-                {
-                    self.status = e;
-                } else if let Err(e) =
-                    crate::settings::validate_screen_modes(&self.draft_screen_modes)
-                {
-                    self.status = e;
-                } else if let Err(e) = self.draft_routes.validate() {
-                    self.status = e;
-                } else if self
-                    .draft_routes
-                    .presenter
-                    .iter()
-                    .chain(&self.draft_routes.presentation)
-                    .any(|id| !self.monitors.iter().any(|m| &m.id == id))
-                {
-                    self.status = "A selected display is no longer connected.".into();
-                } else {
-                    self.startup_single_screen = None;
-                    self.next_route_trial += 1;
-                    self.route_trial = Some(RouteTrial {
-                        id: self.next_route_trial,
-                        deadline: Instant::now() + Duration::from_secs(15),
-                        previous: self.routes.clone(),
-                        presenter_fullscreen: self.draft_presenter_fullscreen,
-                        presentation_fullscreen: self.draft_presentation_fullscreen,
-                        screen_modes: self.draft_screen_modes.clone(),
-                        single_screens: self.draft_single_screens.clone(),
-                    });
-                    self.routes = self.draft_routes.clone();
-                    self.dirty_routes = true;
-                    self.displays_open = false;
-                    self.new_output = true;
-                }
-            }
+            Action::ApplyRoutes => self.apply_routes(),
             Action::KeepRoutes => {
                 if let Some(trial) = self.route_trial.take() {
                     if Instant::now() >= trial.deadline {
@@ -1034,16 +1046,7 @@ impl Studio {
                 self.quit_confirmation = true;
             }
             Action::CancelExit => self.quit_confirmation = false,
-            Action::ConfirmExit => {
-                if self.quit_confirmation {
-                    if let Some(reason) = self.quit_block_reason() {
-                        self.status = reason.into();
-                    } else {
-                        self.quit_confirmation = false;
-                        self.close_requested = true;
-                    }
-                }
-            }
+            Action::ConfirmExit => self.confirm_exit(),
             command @ (Action::EditNotes | Action::ReloadNotes) => {
                 if matches!(command, Action::EditNotes) && self.notes_editor.is_some() {
                     return;
@@ -1228,6 +1231,41 @@ impl Studio {
         {
             self.startup_single_screen = None;
         }
+        self.poll_blank_loader();
+        self.poll_cache_io();
+        self.poll_notes_io();
+        if self
+            .route_trial
+            .as_ref()
+            .is_some_and(|t| Instant::now() >= t.deadline)
+        {
+            self.execute(Action::RevertRoutes);
+        }
+        self.poll_settings_io();
+        if let Some(path) = self.open_path.take() {
+            self.execute(Action::Open(path));
+        }
+        if self.pending_save
+            && self.io.submit(
+                0,
+                1,
+                Request::SaveSettings {
+                    path: self.settings_path.clone(),
+                    settings: Box::new(self.settings.clone()),
+                },
+            )
+        {
+            self.pending_save = false;
+        }
+        self.poll_dialog();
+        self.poll_renders();
+        self.schedule_work();
+        self.update_target_edge();
+        self.start_maintenance();
+        self.poll_autoplay_at(Instant::now());
+    }
+    /// Apply a finished blank-picture preparation.
+    fn poll_blank_loader(&mut self) {
         while let Ok(c) = self.blank_loader.rx.try_recv() {
             self.blank_busy = false;
             let result = c.result.and_then(|p| {
@@ -1248,6 +1286,9 @@ impl Studio {
                 Err(error) => self.status = format!("Blank picture: {error}"),
             }
         }
+    }
+    /// Apply cache cleanup and preview-calibration results.
+    fn poll_cache_io(&mut self) {
         while let Ok(c) = self.cache_io.rx.try_recv() {
             if c.tag == CALIBRATION_TAG {
                 // Failures keep the previous decision; calibration never reports status.
@@ -1277,7 +1318,9 @@ impl Studio {
                 Err(e) => format!("Cache cleanup: {e}"),
             };
         }
-
+    }
+    /// Apply notes import/export and editor save results.
+    fn poll_notes_io(&mut self) {
         while let Ok(completion) = self.notes_io.rx.try_recv() {
             if completion.generation != self.generation {
                 continue;
@@ -1339,13 +1382,9 @@ impl Studio {
                 }
             }
         }
-        if self
-            .route_trial
-            .as_ref()
-            .is_some_and(|t| Instant::now() >= t.deadline)
-        {
-            self.execute(Action::RevertRoutes);
-        }
+    }
+    /// Apply loaded settings and save results.
+    fn poll_settings_io(&mut self) {
         while let Ok(c) = self.io.rx.try_recv() {
             match c.result {
                 Ok(packet) => {
@@ -1374,21 +1413,9 @@ impl Studio {
             };
             self.initialized = true;
         }
-        if let Some(path) = self.open_path.take() {
-            self.execute(Action::Open(path));
-        }
-        if self.pending_save
-            && self.io.submit(
-                0,
-                1,
-                Request::SaveSettings {
-                    path: self.settings_path.clone(),
-                    settings: Box::new(self.settings.clone()),
-                },
-            )
-        {
-            self.pending_save = false;
-        }
+    }
+    /// Apply a closed file chooser.
+    fn poll_dialog(&mut self) {
         while let Ok(c) = self.dialog.rx.try_recv() {
             self.dialog_busy = false;
             self.status = "File chooser closed.".into();
@@ -1425,6 +1452,43 @@ impl Studio {
                 Err(e) => self.status = e,
             }
         }
+    }
+    /// Make a newly opened deck current, resetting all per-document state.
+    fn adopt_deck(&mut self, info: DeckInfo) {
+        self.loading = false;
+        // Fresh lanes drop stale queued jobs of the previous document.
+        self.bg = Lane::pool(&self.worker_program);
+        self.notes_loading = false;
+        self.notes_pending = true;
+        self.notes_edited = false;
+        self.cached_slides = 0;
+        self.evicted_frames = 0;
+        self.generation += 1;
+        self.frames.clear();
+        self.prepared.clear();
+        self.preparation_started = Instant::now();
+        self.output_buffered = 0;
+        self.ram_blocked = false;
+        self.failed.clear();
+        self.set_zoom(crate::zoom::View::default());
+        self.toolbox.clear();
+        self.new_overlay = true;
+        self.requested = 0;
+        self.presentation_started = false;
+        self.timer = crate::timer::Timer::default();
+        self.restart_autoplay();
+        self.displayed = None;
+        self.layout = self.settings.for_project(&info.key);
+        self.presenter_views.clear();
+        self.status = info.warnings.first().cloned().unwrap_or_else(|| {
+            format!("Opened {} slides. Preparing first slide…", info.names.len())
+        });
+        self.deck = Some(info);
+        self.blanked = !self.settings.auto_show;
+        self.new_output = true;
+    }
+    /// Apply deck opens, notes and rendered frames from the render workers.
+    fn poll_renders(&mut self) {
         for source in std::iter::once(None).chain((0..self.bg.len()).map(Some)) {
             let foreground = source.is_none();
             loop {
@@ -1475,40 +1539,7 @@ impl Studio {
                                 }
                                 continue;
                             }
-                            self.loading = false;
-                            // Fresh lanes drop stale queued jobs of the previous document.
-                            self.bg = Lane::pool(&self.worker_program);
-                            self.notes_loading = false;
-                            self.notes_pending = true;
-                            self.notes_edited = false;
-                            self.cached_slides = 0;
-                            self.evicted_frames = 0;
-                            self.generation += 1;
-                            self.frames.clear();
-                            self.prepared.clear();
-                            self.preparation_started = Instant::now();
-                            self.output_buffered = 0;
-                            self.ram_blocked = false;
-                            self.failed.clear();
-                            self.set_zoom(crate::zoom::View::default());
-                            self.toolbox.clear();
-                            self.new_overlay = true;
-                            self.requested = 0;
-                            self.presentation_started = false;
-                            self.timer = crate::timer::Timer::default();
-                            self.restart_autoplay();
-                            self.displayed = None;
-                            self.layout = self.settings.for_project(&info.key);
-                            self.presenter_views.clear();
-                            self.status = info.warnings.first().cloned().unwrap_or_else(|| {
-                                format!(
-                                    "Opened {} slides. Preparing first slide…",
-                                    info.names.len()
-                                )
-                            });
-                            self.deck = Some(info);
-                            self.blanked = !self.settings.auto_show;
-                            self.new_output = true;
+                            self.adopt_deck(info);
                         }
                         if let Some(info) = packet.reply.frame {
                             let key = (info.page, packet.reply.edge.unwrap_or(c.tag as u32));
@@ -1554,6 +1585,9 @@ impl Studio {
                 }
             }
         }
+    }
+    /// Submit a pending open, then the requested slide, notes and deck preparation.
+    fn schedule_work(&mut self) {
         if !self.fg_busy
             && let Some(path) = self.pending_open.take()
         {
@@ -1655,7 +1689,9 @@ impl Studio {
                 }
             }
         }
-
+    }
+    /// Follow the routed screens' largest edge, keeping frames of the new size.
+    fn update_target_edge(&mut self) {
         let edge = self
             .monitors
             .iter()
@@ -1685,6 +1721,9 @@ impl Studio {
             self.ram_blocked = false;
             self.new_output = true;
         }
+    }
+    /// Start preview calibration and the one startup cache cleanup when idle.
+    fn start_maintenance(&mut self) {
         // Measure once per target edge per launch, off the input path and after the
         // first slide request settles; the worker reuses a matching saved result.
         if self.initialized
@@ -1715,7 +1754,6 @@ impl Studio {
         {
             self.clean_cache(false);
         }
-        self.poll_autoplay_at(Instant::now());
     }
     /// Submit a render to the foreground worker (`lane` None) or a background lane.
     fn schedule(&mut self, page: usize, edge: u32, lane: Option<usize>) {
