@@ -3054,6 +3054,12 @@ fn about_window(ctx: &egui::Context, open: &mut bool) {
                 );
             });
             ui.label(tr(&locale, "Native PDF and picture-folder presenter"));
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(tr(&locale, "Created by"));
+                ui.strong(about::AUTHOR);
+                ui.weak(tr(&locale, "with"));
+                ui.strong(about::CONTRIBUTORS);
+            });
             ui.separator();
             let unknown = tr(&locale, "unknown");
             egui::Grid::new("about-grid")

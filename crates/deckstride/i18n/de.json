@@ -28,6 +28,7 @@
   "Copied": "Kopiert",
   "Copy build info": "Build-Informationen kopieren",
   "Countdown": "Countdown",
+  "Created by": "Erstellt von",
   "Current": "Aktuell",
   "Current slide": "Aktuelle Folie",
   "Disk cache": "Datenträgercache",
@@ -126,5 +127,6 @@
   "Undo": "Rückgängig",
   "Unused": "Unbenutzt",
   "Window mode": "Fenstermodus",
-  "unknown": "unbekannt"
+  "unknown": "unbekannt",
+  "with": "mit"
 }

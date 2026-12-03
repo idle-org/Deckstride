@@ -35,6 +35,7 @@
   "Copy build info": "复制构建信息",
   "Could not load slide": "无法加载幻灯片",
   "Countdown": "倒计时",
+  "Created by": "作者",
   "Current": "当前",
   "Current slide": "当前幻灯片",
   "Custom picture selected": "已选择自定义图片",
@@ -175,5 +176,6 @@
   "Use solid black": "使用纯黑",
   "Waiting for first action": "等待首次操作",
   "Window mode": "窗口模式",
-  "unknown": "未知"
+  "unknown": "未知",
+  "with": "协作"
 }

@@ -28,6 +28,7 @@
   "Copied": "Copiado",
   "Copy build info": "Copiar informações da versão",
   "Countdown": "Contagem regressiva",
+  "Created by": "Criado por",
   "Current": "Atual",
   "Current slide": "Slide atual",
   "Disk cache": "Cache em disco",
@@ -126,5 +127,6 @@
   "Undo": "Desfazer",
   "Unused": "Não usada",
   "Window mode": "Modo de janela",
-  "unknown": "desconhecido"
+  "unknown": "desconhecido",
+  "with": "com"
 }

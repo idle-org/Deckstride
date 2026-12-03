@@ -35,6 +35,7 @@
   "Copy build info": "ビルド情報をコピー",
   "Could not load slide": "スライドを読み込めませんでした",
   "Countdown": "カウントダウン",
+  "Created by": "作者",
   "Current": "現在",
   "Current slide": "現在のスライド",
   "Custom picture selected": "カスタム画像を選択済み",
@@ -175,5 +176,6 @@
   "Use solid black": "黒一色を使用",
   "Waiting for first action": "最初の操作を待機中",
   "Window mode": "ウィンドウモード",
-  "unknown": "不明"
+  "unknown": "不明",
+  "with": "協力"
 }

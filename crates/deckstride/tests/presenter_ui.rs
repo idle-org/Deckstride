@@ -2576,6 +2576,8 @@ fn about_window_shows_the_build_and_closes() {
         shown(&output, &build).is_some(),
         "the build target is listed"
     );
+    assert!(shown(&output, deckstride::about::AUTHOR).is_some());
+    assert!(shown(&output, deckstride::about::CONTRIBUTORS).is_some());
     let close = shown(&output, "Close").expect("About has a Close button");
     for pressed in [true, false] {
         frame(vec![

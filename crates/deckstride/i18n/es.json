@@ -35,6 +35,7 @@
   "Copy build info": "Copiar información de compilación",
   "Could not load slide": "No se pudo cargar la diapositiva",
   "Countdown": "Cuenta atrás",
+  "Created by": "Creado por",
   "Current": "Actual",
   "Current slide": "Diapositiva actual",
   "Custom picture selected": "Imagen personalizada seleccionada",
@@ -175,5 +176,6 @@
   "Use solid black": "Usar negro sólido",
   "Waiting for first action": "Esperando la primera acción",
   "Window mode": "Modo de ventana",
-  "unknown": "desconocido"
+  "unknown": "desconocido",
+  "with": "con"
 }

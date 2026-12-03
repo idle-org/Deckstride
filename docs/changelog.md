@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### 0.5.2
+
+- Credit Maximilien Rigaut and the Thirsty Boyz (Codex & Claude) in the About window.
+
 ### 0.5.1
 
 - Translate the display-recovery controls shown on Slides windows (the startup

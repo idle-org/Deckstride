@@ -11,6 +11,10 @@ pub const LICENSE: &str = env!("CARGO_PKG_LICENSE");
 /// Source repository.
 pub const REPOSITORY: &str = env!("CARGO_PKG_REPOSITORY");
 const COMMIT: &str = env!("DECKSTRIDE_BUILD_COMMIT");
+/// Author credited in the About window.
+pub const AUTHOR: &str = "Maximilien Rigaut";
+/// Contributors credited in the About window.
+pub const CONTRIBUTORS: &str = "the Thirsty Boyz (Codex & Claude)";
 
 /// Abbreviated source commit, when the build ran inside a Git checkout.
 #[must_use]
