@@ -2667,3 +2667,25 @@ fn output_display_recovery_controls_follow_the_applied_language() {
         "{found:?}"
     );
 }
+
+#[test]
+fn opening_all_slides_scrolls_to_the_current_slide() {
+    let ctx = Context::default();
+    presenter_ui::theme(&ctx);
+    let mut s = studio();
+    s.deck.as_mut().unwrap().names = (0..1000).map(|i| format!("Slide {i}")).collect();
+    s.requested = 600;
+    s.execute(deckstride::studio::Action::OpenBrowser);
+    let mut native = UiState::default();
+    for _ in 0..3 {
+        let _ = ctx.run_ui(input(Vec2::new(1600., 900.)), |ui| {
+            presenter_ui::browser(ui, &mut s, &mut native);
+        });
+    }
+    assert!(s.visible_thumbs.contains(&600), "current slide is in view");
+    assert!(!s.visible_thumbs.contains(&0));
+    assert!(
+        !s.browser_reveal,
+        "reveal happens once, then scrolling is free"
+    );
+}

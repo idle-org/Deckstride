@@ -220,10 +220,15 @@ Notes never go to the presentation host.
 ## All slides
 
 The browser opens as a separate window, initially windowed on the presenter screen.
-Choose another monitor in its toolbar. Preview size changes the grid. Clicking selects
-without navigating unless Change on click is checked; it resets to OFF each time the
-browser opens. Show selected navigates explicitly and respects output blanking.
-The selected tile and current slide have distinct outlines. Closing the browser saves
+It opens scrolled to the current slide. Choose another monitor in its toolbar.
+Preview size changes the grid. **Click selects** (the default each time the browser
+opens) selects a slide without changing the live one; **Click shows live** shows every
+clicked slide immediately and is highlighted as a warning. Double-click a slide to
+preview it without presenting; **Show this slide** in the preview presents it. **Show
+selected**, beside Close at the bottom, navigates explicitly and respects output
+blanking; the footer also shows the selected and current slide numbers. The selected
+tile and current slide have distinct outlines and **SELECTED**/**CURRENT** tags.
+Left/Right still step the live presentation while the browser has focus. Closing the browser saves
 its monitor and preview-size preferences. The grid uses the slides already in memory;
 only visible thumbnail textures are retained. Empty tiles say whether a slide is
 actively preparing, queued, or cached on disk until it is close enough to load into

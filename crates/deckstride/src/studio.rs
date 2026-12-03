@@ -185,6 +185,8 @@ pub struct Studio {
     pub about_open: bool,
     pub menu_open: bool,
     pub browser_open: bool,
+    /// Scroll All slides to the selected slide on its next frame.
+    pub browser_reveal: bool,
     pub browser_selected: usize,
     pub browser_preview: Option<(u64, usize)>,
     pub change_on_click: bool,
@@ -324,6 +326,7 @@ impl Studio {
             about_open: false,
             menu_open: false,
             browser_open: false,
+            browser_reveal: false,
             browser_selected: 0,
             browser_preview: None,
             change_on_click: false,
@@ -1009,6 +1012,7 @@ impl Studio {
             }
             Action::OpenBrowser => {
                 self.browser_open = true;
+                self.browser_reveal = true;
                 self.browser_selected = self.requested;
                 self.change_on_click = false;
             }

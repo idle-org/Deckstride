@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 0.7.0
+
+- All slides, second pass:
+  - Opens scrolled to the current slide instead of always at slide 1.
+  - The "Change on click" checkbox and the link-coloured "Safe/Live browsing" label
+    become a two-way **Click selects** / **Click shows live** switch, with the live
+    choice highlighted as a warning.
+  - **Show selected** moves to the footer beside **Close**, with the selected and
+    current slide numbers; the separate status line above the grid is removed.
+  - The slide preview opens centred and has a **Show this slide** button.
+
 ### 0.6.0
 
 - **Left and Right always change slides** on the live presentation, from every window,

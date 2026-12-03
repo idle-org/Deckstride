@@ -2455,61 +2455,32 @@ fn browser_body(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
                     }
                     ui.separator();
                     ui.horizontal_wrapped(|ui| {
-                        let accent = ui.visuals().selection.bg_fill;
-                        let text = ui.visuals().selection.stroke.color;
-                        if ui
-                            .add_enabled(
-                                s.count() > 0,
-                                egui::Button::new(
-                                    egui::RichText::new(tr(&locale, "Show selected"))
-                                        .strong()
-                                        .color(text),
-                                )
-                                .fill(accent)
-                                .min_size(Vec2::new(120., 28.)),
-                            )
-                            .clicked()
-                        {
-                            s.actions.push(Action::Go(s.browser_selected));
-                        }
-                        ui.checkbox(&mut s.change_on_click, tr(&locale, "Change on click"));
-                        ui.colored_label(
-                            if s.change_on_click {
-                                ui.visuals().warn_fg_color
-                            } else {
-                                ui.visuals().hyperlink_color
-                            },
-                            tr(
-                                &locale,
-                                if s.change_on_click {
-                                    "Live browsing"
-                                } else {
-                                    "Safe browsing"
-                                },
-                            ),
-                        ).on_hover_text(tr(
-                    &locale,
-                    if s.change_on_click {
-                        "Click changes presentation"
-                    } else {
-                        "Click to select. Double-click to preview. Show selected to present."
-                    },
-                ));
+                        // Explicit two-way switch: selecting is safe; live clicks change
+                        // the audience output and are highlighted as such.
+                        ui.selectable_value(
+                            &mut s.change_on_click,
+                            false,
+                            tr(&locale, "Click selects"),
+                        )
+                        .on_hover_text(tr(
+                            &locale,
+                            "Click to select. Double-click to preview. Show selected to present.",
+                        ));
+                        let live_color = if s.change_on_click {
+                            ui.visuals().warn_fg_color
+                        } else {
+                            ui.visuals().text_color()
+                        };
+                        ui.selectable_value(
+                            &mut s.change_on_click,
+                            true,
+                            egui::RichText::new(tr(&locale, "Click shows live")).color(live_color),
+                        )
+                        .on_hover_text(tr(&locale, "Click changes presentation"));
                     });
                 });
         });
     ui.add_space(4.);
-    ui.label(format!(
-        "{} {} · {} {}",
-        tr(&locale, "Selected"),
-        if s.count() == 0 {
-            0
-        } else {
-            s.browser_selected + 1
-        },
-        tr(&locale, "Current"),
-        if s.count() == 0 { 0 } else { s.requested + 1 },
-    ));
     if !s.jump.is_empty() {
         ui.label(format!(
             "{} {} — {}",
@@ -2534,9 +2505,18 @@ fn browser_body(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
     let rows = s.count().div_ceil(cols);
     s.visible_thumbs.clear();
     let row_height = size * 0.5625 + 36.;
-    let scroll = egui::ScrollArea::vertical()
+    let viewport_height = (footer_rect.top() - ui.cursor().top() - 8.).max(0.);
+    let mut grid = egui::ScrollArea::vertical();
+    if std::mem::take(&mut s.browser_reveal) && s.count() > 0 {
+        // Centre the selected (on open: current) slide's row.
+        let pitch = row_height + ui.spacing().item_spacing.y;
+        let row = (s.browser_selected / cols) as f32;
+        grid = grid
+            .vertical_scroll_offset((row * pitch - (viewport_height - row_height) / 2.).max(0.));
+    }
+    let scroll = grid
         .max_width(browser_width)
-        .max_height((footer_rect.top() - ui.cursor().top() - 8.).max(0.))
+        .max_height(viewport_height)
         .auto_shrink([false, false])
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .show_viewport(ui, |ui, viewport| {
@@ -2639,19 +2619,48 @@ fn browser_body(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
     paint_browser_scrollbar(ui, scroll.inner_rect, scroll.content_size.y, scroll.inner);
     ui.scope_builder(egui::UiBuilder::new().max_rect(footer_rect), |ui| {
         ui.separator();
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add(egui::Button::new(tr(&locale, "Close")).min_size(Vec2::new(100., 32.)))
-                .clicked()
-            {
-                s.actions.push(Action::CloseBrowser);
+        ui.horizontal(|ui| {
+            if s.count() > 0 {
+                ui.label(format!(
+                    "{} {} · {} {}",
+                    tr(&locale, "Selected"),
+                    s.browser_selected + 1,
+                    tr(&locale, "Current"),
+                    s.requested + 1,
+                ));
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let accent = ui.visuals().selection.bg_fill;
+                let text = ui.visuals().selection.stroke.color;
+                if ui
+                    .add_enabled(
+                        s.count() > 0,
+                        egui::Button::new(
+                            egui::RichText::new(tr(&locale, "Show selected"))
+                                .strong()
+                                .color(text),
+                        )
+                        .fill(accent)
+                        .min_size(Vec2::new(140., 32.)),
+                    )
+                    .clicked()
+                {
+                    s.actions.push(Action::Go(s.browser_selected));
+                }
+                if ui
+                    .add(egui::Button::new(tr(&locale, "Close")).min_size(Vec2::new(100., 32.)))
+                    .clicked()
+                {
+                    s.actions.push(Action::CloseBrowser);
+                }
+            });
         });
     });
     if let Some((_, page)) = s.browser_preview {
         // Keep preview requests in the browser's bounded asynchronous loading path.
         s.visible_thumbs.insert(page);
         let mut open = true;
+        let mut show_preview = true;
         let screen = ui.ctx().content_rect().size();
         egui::Window::new(format!(
             "{} · {} / {}",
@@ -2661,18 +2670,29 @@ fn browser_body(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
         ))
         .id(egui::Id::new("slide-preview"))
         .open(&mut open)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ui.ctx().content_rect().center())
         .collapsible(false)
         .resizable(true)
         .default_size(Vec2::new(800., 500.).min(screen * 0.8))
         .min_size(Vec2::new(240., 180.))
         .max_size((screen - Vec2::splat(32.)).max(Vec2::splat(1.)))
         .show(ui.ctx(), |ui| {
-            ui.label(tr(&locale, "Preview only — presentation unchanged"));
+            ui.horizontal(|ui| {
+                ui.label(tr(&locale, "Preview only — presentation unchanged"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(tr(&locale, "Show this slide")).clicked() {
+                        s.browser_selected = page;
+                        s.actions.push(Action::Go(page));
+                        show_preview = false;
+                    }
+                });
+            });
             let (rect, _) =
                 ui.allocate_exact_size(ui.available_size().max(Vec2::splat(1.)), Sense::hover());
             native.browser_image(ui, s, page, rect);
         });
-        if !open {
+        if !open || !show_preview {
             s.browser_preview = None;
         }
     }
