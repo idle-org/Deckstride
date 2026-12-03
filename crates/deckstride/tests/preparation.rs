@@ -342,3 +342,33 @@ fn real_pdf_exceeds_budget_and_keeps_navigating() {
     eprintln!("Whole PDF processed: {}", s.preparation_status());
     assert!(!s.fully_buffered());
 }
+
+#[test]
+fn saved_preview_calibration_decides_whether_cold_opens_preview_first() {
+    let machine = deckstride::calibration::machine_fingerprint();
+    for (full_ms, expect_preview) in [(500., true), (5., false)] {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("slides");
+        std::fs::create_dir(&dir).unwrap();
+        common::image(&dir.join("slide.png"), [10, 128, 200, 255]);
+        let cache = temp.path().join("processed");
+        let mut s = studio(&dir, &cache);
+        // Matching machine and edge: the worker confirms instead of remeasuring.
+        s.settings.preview_calibration = Some(deckstride::calibration::PreviewCalibration {
+            machine: machine.clone(),
+            edge: 640,
+            preview_ms: 2.,
+            full_ms,
+        });
+        prepare(&mut s);
+        let previews = artifacts(&cache)
+            .iter()
+            .filter(|p| p.to_string_lossy().contains("-512-"))
+            .count();
+        assert_eq!(previews > 0, expect_preview, "full_ms {full_ms}");
+        assert_eq!(
+            s.settings.preview_calibration.as_ref().unwrap().full_ms,
+            full_ms
+        );
+    }
+}

@@ -26,14 +26,7 @@ pub fn prepare(source: Option<&Path>, path: &Path) -> Result<Frame, String> {
         limits.max_image_height = Some(32768);
         reader.limits(limits);
         let image = reader.decode().map_err(|e| e.to_string())?;
-        let image = if image.width() > EDGE || image.height() > EDGE {
-            image.resize(EDGE, EDGE, image::imageops::FilterType::Triangle)
-        } else {
-            image
-        }
-        .to_rgba8();
-        let (width, height) = image.dimensions();
-        let rgba = image.into_raw();
+        let (width, height, rgba) = crate::document::fit_rgba(image, EDGE, false)?;
         // The managed copy outlives its source, so it is synced like settings.
         let sha256 =
             crate::document::write_frame(path, width, height, &rgba, FrameChecksum::Sha256, true)?;

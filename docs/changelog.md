@@ -2,6 +2,100 @@
 
 ## Unreleased
 
+### 0.2.1
+
+- Record operator confirmation of neighbour-texture reuse on two physical screens
+  under Linux; Windows and macOS remain unverified.
+
+### 0.2.0
+
+- Change the versioning rule: each feature, user-visible behavior or
+  persistent-format subject bumps the minor version (resetting the patch), while
+  fixes, documentation and internal cleanup bump the patch, and a patch series never
+  exceeds 9. 0.2.0 starts this scheme and covers the performance and cleanup work
+  of 0.1.103–0.1.110 below (adaptive preview, parallel preparation, output texture
+  reuse, faster folder images, catalogs, refactoring, tests and lints).
+
+### 0.1.110
+
+- Adopt 15 pedantic Clippy lints workspace-wide (enforced by the existing
+  `-D warnings` CI), fixing every site: raw-pointer borrows (`&raw mut`), lossless
+  `From` conversions, `map_or`, `is_empty` assertions, overflow-free midpoints,
+  checked `Instant` subtraction in tests and consistent statement semicolons. The
+  declined pedantic lints and their rationale are recorded in
+  `docs/development/code-quality-review.md`.
+
+### 0.1.109
+
+- Raise test coverage of the least-covered modules (line coverage 87.70% overall):
+  - `output.rs` (69% → 87%): the `--keep-awake` helper reports its lease and exits
+    when its pipe closes, and an output host that cannot start is reported.
+  - `tools.rs` (71% → 99%): mark dragging, undo/clear, tool restrictions and overlay
+    painting of arrows, highlighters and pointer, including zoom-crop culling.
+  - `packs.rs` (80% → 90%): theme choices and lookups, same-revision and cross-pack
+    locale conflicts, duplicate and broken packs at load, and `pack_root`.
+
+### 0.1.108
+
+- Split the longest functions without behavior changes:
+  - `Studio::poll` (497 lines) is now a sequence of named steps, one per worker
+    channel, then scheduling, target-edge updates and maintenance. Deck adoption and
+    the three longest actions moved into methods.
+  - The native `poll` (437 lines) is split into studio and output-host halves.
+  - `presenter_view` (1,050 lines) is split into slide panes, previews, notes, header,
+    footer, layout editor and Displays window, sharing a per-frame `Chrome` geometry
+    struct.
+  - The longest function is now the 406-line action dispatch `match`, whose arms are
+    all short.
+
+### 0.1.107
+
+- Move the built-in French, Spanish, Japanese, Simplified Chinese, German and
+  Brazilian Portuguese translations from Rust match tables into embedded
+  `i18n/<locale>.json` catalogs in the language-pack format, checked by the pack
+  validation rules (`packs::valid_message`). `localization.rs` shrank from 1,066 to
+  324 lines; translations are unchanged (each entry was verified against the old
+  tables). The catalogs are parsed once on first use in 0.23 ms.
+
+### 0.1.106
+
+- Scale picture-folder slides and the blank picture with SIMD bilinear resizing
+  (`fast_image_resize`, MIT OR Apache-2.0) instead of `image`'s triangle filter. Cold
+  1920-pixel slides from a 24-megapixel JPEG took 199 ms instead of 442 ms, and from
+  an 8-megapixel JPEG 153 ms instead of 278 ms. Translucent images are resized with
+  premultiplied alpha, avoiding dark fringes. Opaque images resize as RGB. Cached
+  folder slides stay valid; new renders may differ from old ones by filter rounding.
+  A DCT-scaled JPEG decoder was measured and rejected: it saved only ≈40 ms more.
+
+### 0.1.105
+
+- Keep slide textures on the Slides window across slide changes instead of clearing
+  every texture: the new slide, its buffered neighbours and the blank picture are
+  retained, and after a slide is shown the window uploads one missing buffered
+  neighbour per redraw. Next/previous then skip the texture conversion (measured in
+  the software renderer at ≈14 ms per change at 1920×1080 and ≈45 ms at 3840×2160).
+  Texture memory stays bounded to about three slides per window.
+
+### 0.1.104
+
+- Prepare decks in parallel: background rendering uses half the logical CPUs (1–4
+  supervised worker lanes) instead of one worker, never sharing a slide job. On a
+  6-CPU machine a 322-slide deck was fully prepared in 2.14 s instead of 3.69 s and a
+  43-slide deck in 0.35 s instead of 0.58 s, with unchanged first-slide latency. RAM
+  admission reserves a frame per job in flight plus a free foreground slot, so tight
+  budgets run fewer lanes rather than blocking; each lane holds its own document copy.
+
+### 0.1.103
+
+- Decide per machine whether a cold first slide is shown as a quick 512-pixel preview.
+  A background worker silently renders a built-in synthetic slide once per target
+  edge (reusing a saved result for the same machine and edge) and stores
+  `preview_calibration` in settings. Previews are used only when the full render is
+  estimated at ≥ 60 ms (synthetic scale, ≈80–130 ms for real decks) and at least twice
+  the preview cost; fast machines skip the redundant render. Uncalibrated launches
+  keep the previous behavior.
+- Correct the settings documentation that still described the removed rename import.
+
 ### 0.1.102
 
 - Speed up opening and slide preparation with extraction cache v2 (`slides-v2`):

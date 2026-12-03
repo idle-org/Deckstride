@@ -31,8 +31,11 @@ allows bounded shutdown outside the UI loop. Reconnection to an orphan is pendin
 
 Preview requests first check the verified target-resolution artifact, falling back to
 512 only on a miss. Replies identify the actual requested render edge and cache-hit
-status. The two workers prepare the remaining deck concurrently with foreground
-navigation able to supersede outstanding work.
+status. The foreground worker and background lanes prepare the remaining deck
+concurrently with foreground navigation able to supersede outstanding work. Since
+0.1.104 there are `clamp(logical CPUs / 2, 1, 4)` background lanes, each a separate
+supervised worker with one outstanding `Render` and its own copy of the document; lane
+0 also serves `Notes`. Lanes never share a `(page, edge)` job.
 
 HostState now carries a document/resolution generation, decoded RAM budget and the
 currently resident target-frame preload list. Since 0.1.19 the host mirrors this
@@ -205,6 +208,14 @@ runs on a dedicated 30-second supervised worker, one outstanding job per present
 The reply adds optional `cleanup` with unsigned `removed_bytes`, `remaining_bytes`,
 `removed_files`, and `skipped_files`. Errors use the existing error field. No frame
 payload is transferred. The same-build private protocol requires no migration.
+
+`CalibratePreview {edge, previous: PreviewCalibration | null}` (0.1.103) shares that
+cache-maintenance worker, with completion tag 1 (cleanup uses 0). It returns
+`previous` unchanged when its machine fingerprint and edge match, otherwise renders
+the built-in synthetic slide twice at 512 pixels and at `edge`. The reply adds
+optional `calibration` (settings `preview_calibration` fields). Errors are silent:
+the presenter keeps its previous preview decision. It is requested at most once per
+target edge per launch, only while no foreground render is in flight.
 
 The optional full HostState field `blank_picture: FrameInfo | null` (0.1.77)
 identifies the managed blank image by path, dimensions and content SHA256.

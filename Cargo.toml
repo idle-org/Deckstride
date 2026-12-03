@@ -3,8 +3,27 @@ members = ["crates/deckstride"]
 default-members = ["crates/deckstride"]
 resolver = "3"
 
+# Pedantic lints adopted in 0.1.110; CI denies warnings, so these are enforced. See
+# docs/development/code-quality-review.md for the declined ones and why.
+[workspace.lints.clippy]
+assert_is_empty = "warn"
+borrow_as_ptr = "warn"
+cast_lossless = "warn"
+collapsible_else_if = "warn"
+ignored_unit_patterns = "warn"
+manual_midpoint = "warn"
+manual_string_new = "warn"
+map_unwrap_or = "warn"
+range_plus_one = "warn"
+redundant_closure_for_method_calls = "warn"
+semicolon_if_nothing_returned = "warn"
+single_match_else = "warn"
+unchecked_time_subtraction = "warn"
+uninlined_format_args = "warn"
+unnecessary_semicolon = "warn"
+
 [workspace.package]
-version = "0.1.102"
+version = "0.2.1"
 edition = "2024"
 license = "MIT"
 repository = "https://proxy.dandaedre.com/gitea/idle-org/deckstride"

@@ -127,32 +127,31 @@ fn temporary(path: &Path, bytes: &[u8]) -> Result<tempfile::NamedTempFile, Strin
     let mut file = tempfile::NamedTempFile::new_in(path.parent().ok_or("No notes parent folder")?)
         .map_err(|e| e.to_string())?;
     file.write_all(bytes)
-        .and_then(|_| file.as_file().sync_all())
+        .and_then(|()| file.as_file().sync_all())
         .map_err(|e| e.to_string())?;
     Ok(file)
 }
 pub fn prepare(source: &Path, cache: PathBuf, expected_source: &str) -> Result<Snapshot, String> {
     let (info, existing) = document(source, cache, expected_source)?;
     let path = sidecar_path(&info.path);
-    let bytes = match existing {
-        Some((_, bytes)) => bytes,
-        None => {
-            let file = NotesFile {
-                version: 1,
-                notes: keys(&info.path, &info.names)
-                    .into_iter()
-                    .zip(info.notes.iter().cloned())
-                    .collect(),
-            };
-            let bytes = bytes(&file)?;
-            // Never replace a sidecar that appeared while extraction was running.
-            temporary(&path, &bytes)?
-                .persist_noclobber(&path)
-                .map_err(|e| {
-                    format!("Could not create notes (retry if the file appeared meanwhile): {e}")
-                })?;
-            bytes
-        }
+    let bytes = if let Some((_, bytes)) = existing {
+        bytes
+    } else {
+        let file = NotesFile {
+            version: 1,
+            notes: keys(&info.path, &info.names)
+                .into_iter()
+                .zip(info.notes.iter().cloned())
+                .collect(),
+        };
+        let bytes = bytes(&file)?;
+        // Never replace a sidecar that appeared while extraction was running.
+        temporary(&path, &bytes)?
+            .persist_noclobber(&path)
+            .map_err(|e| {
+                format!("Could not create notes (retry if the file appeared meanwhile): {e}")
+            })?;
+        bytes
     };
     Ok(Snapshot {
         path,

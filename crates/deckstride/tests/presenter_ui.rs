@@ -69,9 +69,9 @@ fn native_ui_renders_real_previews_notes_and_all_control_panels() {
             s.preferences_open = panel == 4;
             s.jump = "12".into();
             let output = ctx.run_ui(input(size), |root| {
-                presenter_ui::presenter(root, &mut s, &mut ui)
+                presenter_ui::presenter(root, &mut s, &mut ui);
             });
-            assert!(!output.shapes.is_empty());
+            assert_ne!(output.shapes, [] as [egui::epaint::ClippedShape; 0]);
             assert!(
                 !ctx.tessellate(output.shapes, output.pixels_per_point)
                     .is_empty()
@@ -87,14 +87,14 @@ fn native_ui_renders_real_previews_notes_and_all_control_panels() {
     s.layout.header = false;
     s.layout.footer = false;
     let output = ctx.run_ui(input(Vec2::new(1000., 700.)), |root| {
-        presenter_ui::presenter(root, &mut s, &mut ui)
+        presenter_ui::presenter(root, &mut s, &mut ui);
     });
-    assert!(!output.shapes.is_empty());
+    assert_ne!(output.shapes, [] as [egui::epaint::ClippedShape; 0]);
     s.layout.notes.show = false;
     let output = ctx.run_ui(input(Vec2::new(1000., 700.)), |root| {
-        presenter_ui::presenter(root, &mut s, &mut ui)
+        presenter_ui::presenter(root, &mut s, &mut ui);
     });
-    assert!(!output.shapes.is_empty());
+    assert_ne!(output.shapes, [] as [egui::epaint::ClippedShape; 0]);
 }
 #[test]
 fn browser_virtualizes_thumbnails_without_changing_presented_slide() {
@@ -107,9 +107,9 @@ fn browser_virtualizes_thumbnails_without_changing_presented_slide() {
     for size in [100., 220., 400.] {
         s.settings.thumbnail_size = size;
         let output = ctx.run_ui(input(Vec2::new(900., 650.)), |root| {
-            presenter_ui::browser(root, &mut s, &mut ui)
+            presenter_ui::browser(root, &mut s, &mut ui);
         });
-        assert!(!output.shapes.is_empty());
+        assert_ne!(output.shapes, [] as [egui::epaint::ClippedShape; 0]);
         assert!(!s.visible_thumbs.is_empty());
         assert!(s.visible_thumbs.len() < 100);
         assert_eq!(s.requested, 3);
@@ -162,7 +162,7 @@ fn lost_operator_screen_never_becomes_notes_on_previous_public_output() {
     let mut s = studio();
     s.settings.routes = s.routes.clone();
     s.set_monitors(vec![s.monitors[1].clone()], 0);
-    assert!(s.routes.presenter.is_empty());
+    assert_eq!(s.routes.presenter, [] as [std::string::String; 0]);
     assert!(s.privacy_hold);
     assert!(!s.blanked);
     let monitors = studio().monitors;
@@ -195,13 +195,13 @@ fn palettes_and_languages_apply_to_presenter_browser_and_popups() {
             s.displays_open = true;
             s.layout_open = true;
             let output = ctx.run_ui(input(Vec2::new(1400., 1000.)), |root| {
-                presenter_ui::presenter(root, &mut s, &mut ui)
+                presenter_ui::presenter(root, &mut s, &mut ui);
             });
-            assert!(!output.shapes.is_empty());
+            assert_ne!(output.shapes, [] as [egui::epaint::ClippedShape; 0]);
             let output = ctx.run_ui(input(Vec2::new(1000., 700.)), |root| {
-                presenter_ui::browser(root, &mut s, &mut ui)
+                presenter_ui::browser(root, &mut s, &mut ui);
             });
-            assert!(!output.shapes.is_empty());
+            assert_ne!(output.shapes, [] as [egui::epaint::ClippedShape; 0]);
         }
     }
 }
@@ -240,11 +240,11 @@ fn header_click_opens_slide_browser_and_menu_dropdown() {
     let size = Vec2::new(1920., 1080.);
     for label in ["All slides", "Menu"] {
         let mut output = ctx.run_ui(input(size), |ui| {
-            presenter_ui::presenter(ui, &mut s, &mut native)
+            presenter_ui::presenter(ui, &mut s, &mut native);
         });
         for _ in 0..2 {
             output = ctx.run_ui(input(size), |ui| {
-                presenter_ui::presenter(ui, &mut s, &mut native)
+                presenter_ui::presenter(ui, &mut s, &mut native);
             });
         }
         let pos = text_position(&output.shapes, label);
@@ -299,7 +299,7 @@ fn display_changes_require_confirmation_and_timeout_restores_previous_setup() {
     s.layout.footer = false;
     let ctx = Context::default();
     let _ = ctx.run_ui(input(Vec2::new(1280., 720.)), |ui| {
-        presenter_ui::presenter(ui, &mut s, &mut UiState::default())
+        presenter_ui::presenter(ui, &mut s, &mut UiState::default());
     });
     s.route_trial.as_mut().unwrap().deadline = std::time::Instant::now();
     s.poll();
@@ -608,11 +608,11 @@ fn timer_presets_reserve_space_and_progress_tracks_navigation() {
     s.layout.clock.size = 72.;
     let mut render = |s: &mut Studio| {
         let mut output = ctx.run_ui(input(Vec2::new(1280., 900.)), |ui| {
-            presenter_ui::presenter(ui, s, &mut native)
+            presenter_ui::presenter(ui, s, &mut native);
         });
         for _ in 0..3 {
             output = ctx.run_ui(input(Vec2::new(1280., 900.)), |ui| {
-                presenter_ui::presenter(ui, s, &mut native)
+                presenter_ui::presenter(ui, s, &mut native);
             });
         }
         output
@@ -823,7 +823,7 @@ fn browser_thumbnails_fill_resized_window_without_stretching_tiles() {
     fn collect(shape: &egui::Shape, rects: &mut Vec<Rect>) {
         match shape {
             egui::Shape::Rect(r) if r.fill == egui::Color32::from_rgb(18, 28, 31) => {
-                rects.push(r.rect)
+                rects.push(r.rect);
             }
             egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, rects)),
             _ => {}
@@ -885,7 +885,7 @@ fn browser_thumbnails_fill_resized_window_without_stretching_tiles() {
             1,
             "an explicit scrollbar handle must be painted"
         );
-        assert!(!rects.is_empty());
+        assert_ne!(rects, [] as [egui::Rect; 0]);
         let max_right = rects.iter().map(Rect::right).fold(0., f32::max);
         // A wide, non-floating scrollbar owns the far-right gutter.
         assert!((max_right + 16. - right).abs() < 1.);
@@ -1083,7 +1083,7 @@ fn progress_bar_height_changes_rendered_geometry() {
     for height in [8., 24., 80., 120.] {
         s.layout.slide_progress_height = height;
         let output = ctx.run_ui(input(Vec2::new(1280., 900.)), |ui| {
-            presenter_ui::presenter(ui, &mut s, &mut native)
+            presenter_ui::presenter(ui, &mut s, &mut native);
         });
         fn contains_bar(shape: &egui::Shape, height: f32) -> bool {
             match shape {
@@ -1104,7 +1104,7 @@ fn progress_bar_height_changes_rendered_geometry() {
         s.presenter_views.insert(display.clone(), view);
         s.layout.slide_progress_height = 32.; // Shared fallback must not set this display's height.
         let output = ctx.run_ui(input(Vec2::new(1280., 900.)), |ui| {
-            presenter_ui::presenter_on_display(ui, &mut s, &mut native, &display)
+            presenter_ui::presenter_on_display(ui, &mut s, &mut native, &display);
         });
         assert!(output.shapes.iter().any(|s| contains_bar(&s.shape, height)));
     }
@@ -1128,7 +1128,7 @@ fn hidden_footer_hides_routine_rolling_buffer_status() {
     let mut native = UiState::default();
 
     let hidden = ctx.run_ui(input(Vec2::new(1280., 900.)), |ui| {
-        presenter_ui::presenter(ui, &mut s, &mut native)
+        presenter_ui::presenter(ui, &mut s, &mut native);
     });
     assert!(s.preparation_status().contains("Rolling buffer"));
     assert!(
@@ -1140,7 +1140,7 @@ fn hidden_footer_hides_routine_rolling_buffer_status() {
 
     s.layout.footer = true;
     let visible = ctx.run_ui(input(Vec2::new(1280., 900.)), |ui| {
-        presenter_ui::presenter(ui, &mut s, &mut native)
+        presenter_ui::presenter(ui, &mut s, &mut native);
     });
     assert!(
         visible
@@ -1167,7 +1167,7 @@ fn source_name_and_path_are_in_the_footer_instead_of_the_header() {
     s.layout.footer = true;
     let mut native = UiState::default();
     let visible = ctx.run_ui(input(Vec2::new(1280., 900.)), |ui| {
-        presenter_ui::presenter(ui, &mut s, &mut native)
+        presenter_ui::presenter(ui, &mut s, &mut native);
     });
     for expected in ["conference.pdf", &path.display().to_string()] {
         assert!(
@@ -1186,9 +1186,11 @@ fn source_name_and_path_are_in_the_footer_instead_of_the_header() {
     );
 
     s.layout.footer = false;
-    native.footer_until = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    native.footer_until = std::time::Instant::now()
+        .checked_sub(std::time::Duration::from_secs(1))
+        .unwrap();
     let hidden = ctx.run_ui(input(Vec2::new(1280., 900.)), |ui| {
-        presenter_ui::presenter(ui, &mut s, &mut native)
+        presenter_ui::presenter(ui, &mut s, &mut native);
     });
     assert!(
         !hidden
@@ -1340,7 +1342,7 @@ fn notes_import_review_requires_explicit_save_and_cancel_discards_preview() {
             preview: Some(deckstride::notes::ImportPreview {
                 path: "demo.notes.toml".into(),
                 revision: Some("revision".into()),
-                sections: vec!["New first note".into(), "".into()],
+                sections: vec!["New first note".into(), String::new()],
                 total: 30,
             }),
         });
@@ -1407,7 +1409,7 @@ fn zoom_is_opt_in_resets_on_slide_change_and_does_not_blank_output() {
     let mut state = UiState::default();
     for size in [Vec2::new(1280., 900.), Vec2::new(600., 400.)] {
         let _ = ctx.run_ui(input(size), |ui| {
-            presenter_ui::presenter(ui, &mut s, &mut state)
+            presenter_ui::presenter(ui, &mut s, &mut state);
         });
         assert_eq!(s.zoom.view.scale, 4.);
     }
@@ -1422,7 +1424,7 @@ fn zoom_is_opt_in_resets_on_slide_change_and_does_not_blank_output() {
     });
     s.zoom_warning = true;
     let _ = ctx.run_ui(input(Vec2::new(900., 700.)), |ui| {
-        presenter_ui::presenter(ui, &mut s, &mut state)
+        presenter_ui::presenter(ui, &mut s, &mut state);
     });
     assert!(!s.zoom_warning_dismissed);
     s.enable_zoom(false);
@@ -1535,7 +1537,9 @@ fn held_navigation_buttons_accelerate_and_release_without_an_extra_step() {
     assert_eq!(s.requested, 1);
     native.navigation_hold = Some(deckstride::navigation::Hold::new(
         1,
-        std::time::Instant::now() - std::time::Duration::from_secs(6),
+        std::time::Instant::now()
+            .checked_sub(std::time::Duration::from_secs(6))
+            .unwrap(),
     ));
     frame(&mut s, &mut native, vec![]);
     assert_eq!(s.requested, 4); // Batches capped to 10% of this 30-slide deck.
@@ -1628,11 +1632,11 @@ fn one_presenter_confirmation_dismisses_both_presenters_on_three_monitors() {
         let mut buttons = vec![];
         for (ctx, native) in &mut views {
             let mut output = ctx.run_ui(input(size), |ui| {
-                presenter_ui::presenter(ui, &mut s, native)
+                presenter_ui::presenter(ui, &mut s, native);
             });
             for _ in 0..2 {
                 output = ctx.run_ui(input(size), |ui| {
-                    presenter_ui::presenter(ui, &mut s, native)
+                    presenter_ui::presenter(ui, &mut s, native);
                 });
             }
             buttons.push(
@@ -1674,7 +1678,7 @@ fn one_presenter_confirmation_dismisses_both_presenters_on_three_monitors() {
         // Neither presenter needs another click; both consume the same confirmed state.
         for (ctx, native) in &mut views {
             let output = ctx.run_ui(input(size), |ui| {
-                presenter_ui::presenter(ui, &mut s, native)
+                presenter_ui::presenter(ui, &mut s, native);
             });
             assert!(
                 output
@@ -1717,7 +1721,7 @@ fn presenter_layouts_are_display_scoped_and_save_actions_keep_the_origin() {
     let size = Vec2::new(1400., 1000.);
     // Only the second presenter's Layout panel is open.
     let main_output = contexts[0].run_ui(input(size), |ui| {
-        presenter_ui::presenter_on_display(ui, &mut s, &mut natives[0], "one")
+        presenter_ui::presenter_on_display(ui, &mut s, &mut natives[0], "one");
     });
     assert!(
         main_output
@@ -1726,11 +1730,11 @@ fn presenter_layouts_are_display_scoped_and_save_actions_keep_the_origin() {
             .all(|shape| find(&shape.shape, "Save layout · All projects").is_none())
     );
     let mut output = contexts[1].run_ui(input(size), |ui| {
-        presenter_ui::presenter_on_display(ui, &mut s, &mut natives[1], "two")
+        presenter_ui::presenter_on_display(ui, &mut s, &mut natives[1], "two");
     });
     for _ in 0..2 {
         output = contexts[1].run_ui(input(size), |ui| {
-            presenter_ui::presenter_on_display(ui, &mut s, &mut natives[1], "two")
+            presenter_ui::presenter_on_display(ui, &mut s, &mut natives[1], "two");
         });
     }
     let pos = output
@@ -1750,7 +1754,7 @@ fn presenter_layouts_are_display_scoped_and_save_actions_keep_the_origin() {
             },
         ];
         let _ = contexts[1].run_ui(raw, |ui| {
-            presenter_ui::presenter_on_display(ui, &mut s, &mut natives[1], "two")
+            presenter_ui::presenter_on_display(ui, &mut s, &mut natives[1], "two");
         });
     }
     assert!(
@@ -1760,7 +1764,7 @@ fn presenter_layouts_are_display_scoped_and_save_actions_keep_the_origin() {
     );
     // Another presenter renders before the queued save: it cannot steal the save's scope.
     let _ = contexts[0].run_ui(input(size), |ui| {
-        presenter_ui::presenter_on_display(ui, &mut s, &mut natives[0], "one")
+        presenter_ui::presenter_on_display(ui, &mut s, &mut natives[0], "one");
     });
     for action in std::mem::take(&mut s.actions) {
         s.execute(action);
@@ -1814,11 +1818,11 @@ fn preferences_window_stays_on_the_presenter_that_opened_it() {
     let size = Vec2::new(1280., 900.);
     let mut render = |index: usize, display: &str| {
         let mut output = contexts[index].run_ui(input(size), |ui| {
-            presenter_ui::presenter_on_display(ui, &mut s, &mut natives[index], display)
+            presenter_ui::presenter_on_display(ui, &mut s, &mut natives[index], display);
         });
         for _ in 0..2 {
             output = contexts[index].run_ui(input(size), |ui| {
-                presenter_ui::presenter_on_display(ui, &mut s, &mut natives[index], display)
+                presenter_ui::presenter_on_display(ui, &mut s, &mut natives[index], display);
             });
         }
         output
@@ -1847,11 +1851,11 @@ fn preferences_show_the_running_executable_path() {
     let expected = s.executable_path().display().to_string();
     let mut ui = UiState::default();
     let mut output = ctx.run_ui(input(Vec2::new(1280., 900.)), |root| {
-        presenter_ui::presenter(root, &mut s, &mut ui)
+        presenter_ui::presenter(root, &mut s, &mut ui);
     });
     for _ in 0..2 {
         output = ctx.run_ui(input(Vec2::new(1280., 900.)), |root| {
-            presenter_ui::presenter(root, &mut s, &mut ui)
+            presenter_ui::presenter(root, &mut s, &mut ui);
         });
     }
     let storage = output
@@ -1913,11 +1917,11 @@ fn any_presenter_can_edit_and_save_another_presenter_layout() {
     let mut native = UiState::default();
     let size = Vec2::new(1400., 1000.);
     let mut initial = ctx.run_ui(input(size), |ui| {
-        presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one")
+        presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one");
     });
     for _ in 0..2 {
         initial = ctx.run_ui(input(size), |ui| {
-            presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one")
+            presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one");
         });
     }
     for label in ["Edit layout for", "Display 2 · Secondary", "Slide focus"] {
@@ -1932,11 +1936,11 @@ fn any_presenter_can_edit_and_save_another_presenter_layout() {
 
     let mut click = |label: &str| {
         let mut output = ctx.run_ui(input(size), |ui| {
-            presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one")
+            presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one");
         });
         for _ in 0..2 {
             output = ctx.run_ui(input(size), |ui| {
-                presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one")
+                presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one");
             });
         }
         let position = output
@@ -1956,7 +1960,7 @@ fn any_presenter_can_edit_and_save_another_presenter_layout() {
                 },
             ];
             let _ = ctx.run_ui(raw, |ui| {
-                presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one")
+                presenter_ui::presenter_on_display(ui, &mut s, &mut native, "one");
             });
         }
     };
@@ -2233,8 +2237,8 @@ fn single_screen_offer_is_startup_only_and_never_rearmed_by_disconnects() {
             assert!(!s.startup_single_offer());
             if initial_count == 1 && accept {
                 assert!(s.is_single_screen("one"));
-                assert!(s.settings.single_screens.is_empty());
-                assert!(s.routes.presentation.is_empty());
+                assert_eq!(s.settings.single_screens, [] as [std::string::String; 0]);
+                assert_eq!(s.routes.presentation, [] as [std::string::String; 0]);
                 s.execute(Action::KeepRoutes);
                 assert_eq!(s.settings.single_screens, ["one"]);
             } else {
@@ -2280,7 +2284,7 @@ fn single_screen_trials_preserve_roles_privacy_and_visibility() {
         s.execute(Action::SwapRoutes); // Single screen is not a group-swap destination.
         assert_eq!(s.routes, routes);
         s.set_monitors(vec![s.monitors[1].clone()], 0);
-        assert!(s.routes.presenter.is_empty());
+        assert_eq!(s.routes.presenter, [] as [std::string::String; 0]);
         assert!(!s.is_single_screen("two"));
         assert!(!s.startup_single_offer());
         assert_eq!(s.blanked, blanked);
@@ -2319,7 +2323,7 @@ fn single_screen_renders_only_slide_reuses_texture_and_keeps_geometry_under_menu
         let mut raw = input(Vec2::new(1280., 720.));
         raw.events = events;
         ctx.run_ui(raw, |ui| {
-            presenter_ui::presenter_on_display(ui, s, &mut native, "one")
+            presenter_ui::presenter_on_display(ui, s, &mut native, "one");
         })
     };
     let first = render(&mut s, vec![]);
@@ -2462,11 +2466,11 @@ fn startup_single_prompt_explains_presenter_intent_and_saved_mode_does_not_reoff
         }
     }
     let mut result = ctx.run_ui(input(Vec2::new(1280., 720.)), |ui| {
-        presenter_ui::presenter(ui, &mut s, &mut native)
+        presenter_ui::presenter(ui, &mut s, &mut native);
     });
     for _ in 0..3 {
         result = ctx.run_ui(input(Vec2::new(1280., 720.)), |ui| {
-            presenter_ui::presenter(ui, &mut s, &mut native)
+            presenter_ui::presenter(ui, &mut s, &mut native);
         });
     }
     assert!(result.shapes.iter().any(|shape| has_text(
@@ -2497,7 +2501,7 @@ fn single_screen_bottom_controls_reveal_and_hide_without_pinning_layout() {
         let mut raw = input(Vec2::new(1280., 720.));
         raw.events = vec![egui::Event::PointerMoved(pos)];
         ctx.run_ui(raw, |ui| {
-            presenter_ui::presenter_on_display(ui, s, native, "one")
+            presenter_ui::presenter_on_display(ui, s, native, "one");
         })
     };
     let revealed = render(&mut s, &mut native, Pos2::new(640., 719.));

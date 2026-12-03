@@ -110,6 +110,18 @@ struct InternPool {
 }
 static INTERNED: LazyLock<RwLock<InternPool>> = LazyLock::new(Default::default);
 
+/// Whether a catalog entry is acceptable: non-blank, at most 16 KiB each, a
+/// single-line source and text without control characters other than newline/tab.
+pub fn valid_message(source: &str, translated: &str) -> bool {
+    !source.trim().is_empty()
+        && source.len() <= 16_384
+        && !source.chars().any(char::is_control)
+        && !translated.trim().is_empty()
+        && translated.len() <= 16_384
+        && !translated
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+}
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 63
@@ -233,15 +245,7 @@ fn parse_language(bytes: &[u8], path: PathBuf) -> Result<LanguagePack, String> {
         }
         let mut checked = BTreeMap::new();
         for (key, value) in messages {
-            if key.trim().is_empty()
-                || key.len() > 16_384
-                || key.chars().any(char::is_control)
-                || value.trim().is_empty()
-                || value.len() > 16_384
-                || value
-                    .chars()
-                    .any(|c| c.is_control() && c != '\n' && c != '\t')
-            {
+            if !valid_message(&key, &value) {
                 return Err("Invalid translation key or text".into());
             }
             checked.insert(key, intern(value)?);
@@ -389,7 +393,7 @@ pub fn load(root: &Path) -> Vec<String> {
                                 })
                         }) =>
                     {
-                        languages.push(pack)
+                        languages.push(pack);
                     }
                     Ok(_) => errors.push(format!("{}: duplicate pack or locale", path.display())),
                     Err(error) => errors.push(format!("{}: {error}", path.display())),
@@ -408,7 +412,7 @@ pub fn load(root: &Path) -> Vec<String> {
                             .iter()
                             .any(|old: &ThemePack| old.manifest.id == pack.manifest.id) =>
                     {
-                        themes.push(pack)
+                        themes.push(pack);
                     }
                     Ok(_) => errors.push(format!("{}: duplicate pack identifier", path.display())),
                     Err(error) => errors.push(format!("{}: {error}", path.display())),
@@ -649,7 +653,7 @@ mod tests {
         assert_eq!(translation("eo-example", "Close"), Some("Fermi"));
         assert_eq!(install_theme(temp.path(), &theme).unwrap(), "example-theme");
         assert!(packed_theme("example-theme/night").is_some());
-        assert!(load(temp.path()).is_empty());
+        assert_eq!(load(temp.path()), [] as [std::string::String; 0]);
         assert_eq!(language_packs()[0].revision, 1);
         assert_eq!(theme_packs()[0].revision, 1);
         let ctx = egui::Context::default();
@@ -690,6 +694,76 @@ mod tests {
             install_language(temp.path(), &language)
                 .unwrap_err()
                 .contains("changed on disk")
+        );
+
+        // Lookups resolve only installed packs, themes and locales.
+        assert!(
+            theme_choices()
+                .iter()
+                .any(|(choice, _)| choice == "example-theme/night")
+        );
+        for missing in ["example-theme/missing", "other/night", "no-separator"] {
+            assert!(packed_theme(missing).is_none(), "{missing}");
+        }
+        assert!(language_name("eo-example").is_some());
+        assert_eq!(language_name("xx-missing"), None);
+        assert_eq!(translation("eo-example", "not in the catalog"), None);
+
+        // Updates must be newer, and a locale belongs to one pack.
+        let original = include_bytes!("../../../docs/packs/deckstride-language-pack.zip");
+        let same = temp.path().join("same.zip");
+        std::fs::write(&same, original).unwrap();
+        assert!(
+            install_language(temp.path(), &same)
+                .unwrap_err()
+                .contains("not older")
+        );
+        manifest["id"] = "other-language".into();
+        let rival = temp.path().join("rival.zip");
+        std::fs::write(
+            &rival,
+            archive(&[
+                ("manifest.json", &serde_json::to_vec(&manifest).unwrap()),
+                (
+                    "eo-example.json",
+                    include_bytes!("../../../docs/packs/language-example/eo-example.json"),
+                ),
+            ]),
+        )
+        .unwrap();
+        assert!(
+            install_language(temp.path(), &rival)
+                .unwrap_err()
+                .contains("Locale belongs to installed pack example-language")
+        );
+
+        // Startup loading keeps the first of duplicate packs and reports every problem.
+        let languages = temp.path().join("language-packs");
+        let themes = temp.path().join("theme-packs");
+        std::fs::write(languages.join("example-language.zip"), original).unwrap();
+        std::fs::write(languages.join("zz-copy.zip"), original).unwrap();
+        std::fs::copy(&theme, themes.join("zz-copy.zip")).unwrap();
+        std::fs::write(themes.join("broken.zip"), b"not a zip").unwrap();
+        let errors = load(temp.path());
+        assert_eq!(errors.len(), 3, "{errors:?}");
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("duplicate pack or locale"))
+        );
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.contains("duplicate pack identifier"))
+        );
+        assert!(errors.iter().any(|e| e.contains("broken.zip")));
+        assert_eq!(translation("eo-example", "Close"), Some("Fermi"));
+        assert!(packed_theme("example-theme/night").is_some());
+
+        assert!(pack_root(Path::new("/")).is_err());
+        assert_eq!(
+            pack_root(&temp.path().join("settings.toml")).unwrap(),
+            temp.path()
         );
     }
 

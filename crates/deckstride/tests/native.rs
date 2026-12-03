@@ -363,12 +363,14 @@ fn orphaned_output_holds_until_closed_then_exits_on_close_or_escape() {
                 1,
                 0,
                 xlib::XA_CARDINAL,
-                &mut kind,
-                &mut format,
-                &mut n,
-                &mut after,
-                &mut data,
+                &raw mut kind,
+                &raw mut format,
+                &raw mut n,
+                &raw mut after,
+                &raw mut data,
             );
+            // Xlib returns format-32 properties as a malloc'ed array of C longs, so the
+            // byte pointer is suitably aligned for c_ulong.
             let matches = !data.is_null()
                 && format == 32
                 && n == 1
@@ -381,7 +383,15 @@ fn orphaned_output_holds_until_closed_then_exits_on_close_or_escape() {
             }
             let (mut root, mut parent, mut count) = (0, 0, 0);
             let mut children = std::ptr::null_mut();
-            if (x.XQueryTree)(d, w, &mut root, &mut parent, &mut children, &mut count) == 0 {
+            if (x.XQueryTree)(
+                d,
+                w,
+                &raw mut root,
+                &raw mut parent,
+                &raw mut children,
+                &raw mut count,
+            ) == 0
+            {
                 return None;
             }
             let found = if children.is_null() {
@@ -461,13 +471,14 @@ fn orphaned_output_holds_until_closed_then_exits_on_close_or_escape() {
                 2,
                 0,
                 xlib::XA_CARDINAL,
-                &mut kind,
-                &mut format,
-                &mut count,
-                &mut after,
-                &mut data,
+                &raw mut kind,
+                &raw mut format,
+                &raw mut count,
+                &raw mut after,
+                &raw mut data,
             );
             assert!(!data.is_null());
+            // Format-32 property data is a malloc'ed, c_ulong-aligned array.
             let dimensions =
                 std::slice::from_raw_parts(data.cast::<std::os::raw::c_ulong>(), count as usize)
                     .to_vec();
@@ -514,7 +525,7 @@ fn orphaned_output_holds_until_closed_then_exits_on_close_or_escape() {
                 window,
                 0,
                 if escape { xlib::KeyPressMask } else { 0 },
-                &mut event,
+                &raw mut event,
             );
             (x.XFlush)(display);
         }

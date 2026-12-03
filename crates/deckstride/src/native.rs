@@ -7,6 +7,7 @@ use crate::{
     worker::{self, Bridge, Request},
 };
 use egui_software_backend::{BufferMutRef, ColorFieldOrder, EguiSoftwareRender};
+use std::ops::ControlFlow as Flow;
 use std::{
     collections::{HashMap, HashSet},
     num::NonZeroU32,
@@ -174,6 +175,48 @@ impl PresentationBase {
     }
 }
 
+/// Texture cache key of an output frame: path hash, page and long edge.
+fn texture_key(info: &crate::document::FrameInfo) -> (u64, usize, u32) {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::hash::DefaultHasher::new();
+    info.path.hash(&mut hash);
+    (hash.finish(), info.page, info.width.max(info.height))
+}
+/// The cached texture of `frame`, uploading it on first use.
+fn output_texture(
+    ctx: &egui::Context,
+    textures: &mut HashMap<(u64, usize, u32), egui::TextureHandle>,
+    frame: &Frame,
+) -> egui::TextureHandle {
+    textures
+        .entry(texture_key(&frame.info))
+        .or_insert_with(|| {
+            ctx.load_texture(
+                format!("output-{}", frame.info.path.display()),
+                egui::ColorImage::from_rgba_unmultiplied(
+                    [frame.info.width as usize, frame.info.height as usize],
+                    &frame.rgba,
+                ),
+                egui::TextureOptions::LINEAR,
+            )
+        })
+        .clone()
+}
+/// Output frames adjacent to the shown page that are already buffered in RAM.
+fn neighbour_frames<'a>(
+    current: Option<&Arc<Frame>>,
+    cache: &'a HashMap<std::path::PathBuf, Arc<Frame>>,
+) -> Vec<&'a Arc<Frame>> {
+    let Some(current) = current else {
+        return Vec::new();
+    };
+    let page = current.info.page;
+    let edge = current.info.width.max(current.info.height);
+    cache
+        .values()
+        .filter(|f| f.info.page.abs_diff(page) == 1 && f.info.width.max(f.info.height) == edge)
+        .collect()
+}
 struct NativeWindow {
     surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
     window: Rc<Window>,
@@ -328,6 +371,18 @@ impl NativeWindow {
             }
         }
     }
+    /// Upload one missing neighbour texture so the next slide change skips the upload.
+    /// Returns whether a texture was added; its upload completes on the next redraw.
+    fn preload_texture(&mut self, frames: &[&Arc<Frame>]) -> bool {
+        let Some(frame) = frames
+            .iter()
+            .find(|f| !self.ui.textures.contains_key(&texture_key(&f.info)))
+        else {
+            return false;
+        };
+        let _ = output_texture(&self.ctx, &mut self.ui.textures, frame);
+        true
+    }
     fn render(
         &mut self,
         mut studio: Option<&mut Studio>,
@@ -373,7 +428,7 @@ impl NativeWindow {
         let ctx = self.ctx.clone();
         let display_action = &mut self.display_action;
         let zoom_change = &mut self.zoom_change;
-        let mut presentation_view = setup.map(|s| s.zoom.view).unwrap_or_default();
+        let mut presentation_view = setup.map_or_default(|s| s.zoom.view);
         let mut overlay_rects = None;
         let output = ctx.run_ui(input, |ui| match role {
             Role::Presenter => presenter_ui::presenter_on_display(
@@ -395,24 +450,7 @@ impl NativeWindow {
                 }
                 if let Some(frame) = frame {
                     let setup = if blank { None } else { setup };
-                    use std::hash::{Hash, Hasher};
-                    let mut hash = std::hash::DefaultHasher::new();
-                    frame.info.path.hash(&mut hash);
-                    let key = (
-                        hash.finish(),
-                        frame.info.page,
-                        frame.info.width.max(frame.info.height),
-                    );
-                    let tex = ui_state.textures.entry(key).or_insert_with(|| {
-                        ctx.load_texture(
-                            format!("output-{}", frame.info.path.display()),
-                            egui::ColorImage::from_rgba_unmultiplied(
-                                [frame.info.width as usize, frame.info.height as usize],
-                                &frame.rgba,
-                            ),
-                            egui::TextureOptions::LINEAR,
-                        )
-                    });
+                    let tex = output_texture(&ctx, &mut ui_state.textures, frame);
                     let mut view = presentation_view;
                     if let Some(setup) = setup
                         && setup.zoom.enabled
@@ -448,15 +486,16 @@ impl NativeWindow {
                         ui.max_rect(),
                         tex.id(),
                         [frame.info.width, frame.info.height],
-                        setup
-                            .map(|s| s.slide_colors)
-                            .unwrap_or(crate::settings::SlideColors {
+                        setup.map_or(
+                            crate::settings::SlideColors {
                                 page_background: [0; 3],
                                 fit_padding: [0; 3],
-                            }),
+                            },
+                            |s| s.slide_colors,
+                        ),
                         crate::zoom::Sync {
                             view,
-                            ..setup.map(|s| s.zoom).unwrap_or_default()
+                            ..setup.map_or_default(|s| s.zoom)
                         },
                     );
                     if let Some(setup) = setup {
@@ -502,10 +541,10 @@ impl NativeWindow {
                 )
             }),
             blank,
-            colors: setup.map(|s| s.slide_colors).unwrap_or_default(),
+            colors: setup.map_or_default(|s| s.slide_colors),
             zoom: crate::zoom::Sync {
                 view: presentation_view,
-                ..setup.map(|s| s.zoom).unwrap_or_default()
+                ..setup.map_or_default(|s| s.zoom)
             },
         });
         let restored = cache_key.as_ref().is_some_and(|key| {
@@ -556,7 +595,7 @@ impl NativeWindow {
                         uv,
                         &setup.overlay,
                         crate::tools::slide_paint_scale(target),
-                    )
+                    );
                 },
             );
             let overlay_primitives = self
@@ -662,7 +701,7 @@ fn monitors(el: &ActiveEventLoop) -> (Vec<(Monitor, MonitorHandle)>, usize) {
             let count = names.entry(name.clone()).or_insert(0);
             *count += 1;
             let m = Monitor {
-                id: format!("{name}#{}", count),
+                id: format!("{name}#{count}"),
                 name,
                 origin: h.position().into(),
                 size: h.size().into(),
@@ -1166,7 +1205,8 @@ impl App {
             self.redraw();
         }
     }
-    fn poll(&mut self, el: &ActiveEventLoop) {
+    /// Advance the operator studio and forward its state to outputs; true to repaint.
+    fn poll_studio(&mut self, el: &ActiveEventLoop) -> bool {
         let mut repaint = false;
         if let Some(s) = &mut self.studio {
             repaint |= s.new_zoom || s.new_overlay || std::mem::take(&mut s.presenter_views_dirty);
@@ -1375,6 +1415,12 @@ impl App {
                     s.route_trial.as_ref().map(|trial| trial.id),
                 );
         }
+        repaint
+    }
+    /// Apply output-host commands, picture loads and frame reads; continues with
+    /// whether to repaint, or breaks when the event loop is exiting.
+    fn poll_host(&mut self, el: &ActiveEventLoop) -> Flow<(), bool> {
+        let mut repaint = false;
         if let Some(host) = &mut self.host {
             loop {
                 let mut state = match host.commands.try_recv() {
@@ -1413,14 +1459,28 @@ impl App {
                 repaint = true;
                 if state.quit {
                     el.exit();
-                    return;
+                    return Flow::Break(());
                 }
                 if state.frame.as_ref().map(|f| &f.path)
                     != host.state.frame.as_ref().map(|f| &f.path)
                 {
                     host.presented.clear();
+                    // Keep the new slide's (preloaded) texture, its neighbours and the
+                    // blank picture; drop the rest to bound texture memory.
+                    let keep: HashSet<_> = state
+                        .frame
+                        .iter()
+                        .chain(state.preload.iter().filter(|f| {
+                            state
+                                .frame
+                                .as_ref()
+                                .is_some_and(|c| c.page.abs_diff(f.page) <= 1)
+                        }))
+                        .chain(state.blank_picture.iter())
+                        .map(texture_key)
+                        .collect();
                     for w in &mut self.windows {
-                        w.ui.textures.clear();
+                        w.ui.textures.retain(|key, _| keep.contains(key));
                     }
                 }
                 if state.generation != host.state.generation {
@@ -1471,7 +1531,7 @@ impl App {
             }
             if !host.parent_connected && (host.close_requested || self.windows.is_empty()) {
                 el.exit();
-                return;
+                return Flow::Break(());
             }
             while let Ok(c) = host.reader.rx.try_recv() {
                 repaint = true;
@@ -1560,6 +1620,14 @@ impl App {
                     break;
                 }
             }
+        }
+        Flow::Continue(repaint)
+    }
+    fn poll(&mut self, el: &ActiveEventLoop) {
+        let mut repaint = self.poll_studio(el);
+        match self.poll_host(el) {
+            Flow::Break(()) => return,
+            Flow::Continue(host_repaint) => repaint |= host_repaint,
         }
         if let Some(lease) = &self.lease {
             while let Ok(status) = lease.status.try_recv() {
@@ -1732,7 +1800,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-                self.windows[index].window.request_redraw()
+                self.windows[index].window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
                 let frame = self.host.as_ref().and_then(|h| {
@@ -1777,6 +1845,14 @@ impl ApplicationHandler for App {
                     && h.state.frame.as_ref().map(|f| &f.path)
                         == h.frame.as_ref().map(|f| &f.info.path)
                 {
+                    // Once the slide is shown, prepare neighbours one per redraw.
+                    if !h.state.blanked
+                        && self.windows[index].role == Role::Presentation
+                        && self.windows[index]
+                            .preload_texture(&neighbour_frames(h.frame.as_ref(), &h.cache))
+                    {
+                        self.windows[index].window.request_redraw();
+                    }
                     h.presented.insert(id);
                     if h.presented.len() >= self.windows.len() {
                         let _ = h.acks.try_send(Ack {
@@ -2303,6 +2379,30 @@ mod buffer_tests {
             },
             rgba: vec![0; 64],
         })
+    }
+    #[test]
+    fn output_preloads_only_buffered_same_size_neighbour_textures() {
+        let cache: HashMap<_, _> = [frame(1), frame(2), frame(3), frame(5)]
+            .into_iter()
+            .map(|f| (f.info.path.clone(), f))
+            .collect();
+        let current = cache.values().find(|f| f.info.page == 2).unwrap().clone();
+        let mut pages: Vec<_> = neighbour_frames(Some(&current), &cache)
+            .iter()
+            .map(|f| f.info.page)
+            .collect();
+        pages.sort_unstable();
+        assert_eq!(pages, [1, 3]);
+        assert!(neighbour_frames(None, &cache).is_empty());
+        // A different resolution of the same slide is a distinct texture.
+        let mut small = current.info.clone();
+        small.width /= 2;
+        small.height /= 2;
+        assert_ne!(texture_key(&small), texture_key(&current.info));
+        assert_eq!(
+            texture_key(&current.info),
+            texture_key(&current.info.clone())
+        );
     }
     #[test]
     fn output_evicts_distant_frames_and_counts_pinned_frame_outside_cache() {

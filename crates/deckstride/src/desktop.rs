@@ -384,21 +384,19 @@ impl App {
             if let Err(error) = self.refresh(event_loop, false) {
                 self.fail(event_loop, error);
             }
+        } else if self.frames.iter().any(|&frames| frames < 2) {
+            self.fail(
+                event_loop,
+                "Smoke check did not present frames to both native windows",
+            );
         } else {
-            if self.frames.iter().any(|&frames| frames < 2) {
-                self.fail(
-                    event_loop,
-                    "Smoke check did not present frames to both native windows",
-                );
-            } else {
-                println!(
-                    "Native smoke passed: presenter frames={}, audience frames={}, elapsed={:?}. This does not prove physical dual-screen placement.",
-                    self.frames[0],
-                    self.frames[1],
-                    self.started.elapsed()
-                );
-                event_loop.exit();
-            }
+            println!(
+                "Native smoke passed: presenter frames={}, audience frames={}, elapsed={:?}. This does not prove physical dual-screen placement.",
+                self.frames[0],
+                self.frames[1],
+                self.started.elapsed()
+            );
+            event_loop.exit();
         }
         self.smoke_step += 1;
     }
@@ -430,10 +428,10 @@ impl ApplicationHandler for App {
             WindowEvent::KeyboardInput { event, .. }
                 if event.state == ElementState::Pressed && !event.repeat =>
             {
-                self.key(event_loop, event.logical_key)
+                self.key(event_loop, event.logical_key);
             }
             WindowEvent::CursorMoved { position, .. } if is_presenter => {
-                self.cursor = (position.x, position.y)
+                self.cursor = (position.x, position.y);
             }
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
@@ -450,7 +448,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-                self.request_redraw()
+                self.request_redraw();
             }
             WindowEvent::RedrawRequested => {
                 let native = if is_presenter {

@@ -192,8 +192,7 @@ mod tests {
             values
                 .iter()
                 .find(|(k, n, _)| k == key && *n == name)
-                .map(|(_, _, v)| v.as_str())
-                .unwrap_or_else(|| panic!("missing {key} {name:?}"))
+                .map_or_else(|| panic!("missing {key} {name:?}"), |(_, _, v)| v.as_str())
         };
         assert_eq!(
             value(

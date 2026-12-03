@@ -98,6 +98,11 @@ pub enum Request {
         owner: Option<isize>,
     },
     SleepTest(u64),
+    /// Measure (or confirm) the cold-preview calibration for a target edge.
+    CalibratePreview {
+        edge: u32,
+        previous: Option<crate::calibration::PreviewCalibration>,
+    },
 }
 #[derive(Default, Serialize, Deserialize)]
 pub struct Reply {
@@ -112,6 +117,7 @@ pub struct Reply {
     pub edge: Option<u32>,
     pub cached: bool,
     pub cleanup: Option<crate::cache::Report>,
+    pub calibration: Option<crate::calibration::PreviewCalibration>,
 }
 pub struct ResultPacket {
     pub reply: Reply,
@@ -134,8 +140,8 @@ pub fn write_json<T: Serialize>(writer: &mut impl Write, value: &T) -> Result<()
     }
     writer
         .write_all(&(bytes.len() as u32).to_le_bytes())
-        .and_then(|_| writer.write_all(&bytes))
-        .and_then(|_| writer.flush())
+        .and_then(|()| writer.write_all(&bytes))
+        .and_then(|()| writer.flush())
         .map_err(|e| e.to_string())
 }
 pub fn read_json<T: serde::de::DeserializeOwned>(reader: &mut impl Read) -> Result<T, String> {
@@ -179,7 +185,7 @@ pub fn limit_worker() {
             rlim_max: 3 * 1024 * 1024 * 1024,
         }; // Worker-only address space ceiling.
         unsafe {
-            libc::setrlimit(libc::RLIMIT_AS, &limits);
+            libc::setrlimit(libc::RLIMIT_AS, &raw const limits);
         }
     }
 }
@@ -342,6 +348,9 @@ pub fn run() -> Result<(), String> {
                         dialog.add_filter("PDF", &["pdf"]).pick_file()
                     };
                 }
+                Request::CalibratePreview { edge, previous } => {
+                    reply.calibration = Some(crate::calibration::calibrate(edge, previous)?);
+                }
                 Request::SleepTest(ms) => std::thread::sleep(Duration::from_millis(ms.min(60_000))),
             }
             reply.bytes = data.len();
@@ -356,7 +365,7 @@ pub fn run() -> Result<(), String> {
         });
         write_json(&mut out, &result.reply)?;
         out.write_all(&result.data)
-            .and_then(|_| out.flush())
+            .and_then(|()| out.flush())
             .map_err(|e| e.to_string())?;
     }
     Ok(())

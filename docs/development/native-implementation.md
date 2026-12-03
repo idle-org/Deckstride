@@ -35,7 +35,8 @@ claim GPU-level throughput at every resolution.
 
 0.1.13 replaces neighbour-only caching with whole-deck preparation and RAM residency.
 A cold 512-pixel preview precedes screen-sized frames; warm verified full-size cache
-hits skip that preview. Two workers fill the complete deck, and the independent
+hits skip that preview. The foreground worker and background lanes (half the logical
+CPUs, 1–4, since 0.1.104) fill the complete deck, and the independent
 output acknowledges its own complete RAM buffer before READY. Small-screen outputs
 share the largest screen-sized variant (4096-pixel cap). Progress, cache reuse, RAM
 usage, approximate ETA and memory-pressure pause are explicit in the presenter.
@@ -95,9 +96,11 @@ benchmark or comparison against Pympress. The source PDF remains untracked and u
 The existing 20 built-in Canvas Pilot-inspired palettes remain compile-time data.
 English, French, Spanish, Japanese, Simplified Chinese, German and Brazilian
 Portuguese are selectable, with supported native locales resolved once per process.
-Translations use static match tables: there is no catalog parsing, runtime file I/O
-or translation allocation. Detailed worker and operating-system diagnostics retain
-their original wording.
+Since 0.1.107 built-in translations are embedded `crates/deckstride/i18n/<locale>.json`
+catalogs in the language-pack catalog format, validated by the same rules as packs.
+They are parsed once on first use (0.23 ms on an i5-8500) with no runtime file I/O;
+a lookup then costs ≈37 ns instead of ≈20 ns with the former match tables. Detailed
+worker and operating-system diagnostics retain their original wording.
 
 Theme application and locale/font setup now short-circuit when the selected value is
 already active. Japanese and Simplified Chinese share one embedded Noto Sans CJK

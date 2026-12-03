@@ -102,6 +102,8 @@ pub mod zoom;
 
 /// Disk cache retention and worker-only cleanup.
 pub mod cache;
+/// One-time measurement deciding whether cold first slides use a quick preview.
+pub mod calibration;
 
 /// Bounded held-input slide navigation.
 pub mod navigation;

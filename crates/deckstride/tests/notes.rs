@@ -101,7 +101,7 @@ fn editor_refuses_conflicts_invalid_sidecars_and_changed_sources() {
         std::fs::write(&snapshot.path, bad).unwrap();
         let doc = Document::open(&source, cache.clone()).unwrap();
         assert_eq!(doc.info.notes[0], "Speaker note\n");
-        assert!(!doc.info.warnings.is_empty());
+        assert_ne!(doc.info.warnings, [] as [std::string::String; 0]);
         assert!(notes::prepare(&source, cache.clone(), &sha).is_err());
         assert_eq!(std::fs::read_to_string(&snapshot.path).unwrap(), bad);
     }
