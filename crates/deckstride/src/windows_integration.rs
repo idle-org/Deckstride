@@ -8,6 +8,59 @@ fn open_command(executable: &Path) -> String {
     format!(r#"\"{}\" --open \"%1\""#, executable.display())
 }
 
+/// Per-user registry values `(subkey, value name, data)` associating PDFs with this
+/// executable. Every user-visible label names the application "Deckstride".
+#[cfg(any(target_os = "windows", test))]
+fn association_values(executable: &Path) -> Vec<(String, Option<&'static str>, String)> {
+    // Split on both separators so the label logic is also testable off Windows.
+    let path = executable.to_string_lossy();
+    let exe_name = path.rsplit(['\\', '/']).next().unwrap_or("Deckstride.exe");
+    let progid = r"Software\Classes\Deckstride.Document";
+    vec![
+        (progid.into(), None, "PDF document (Deckstride)".into()),
+        (
+            format!(r"{progid}\DefaultIcon"),
+            None,
+            format!(r#"\"{}\",0"#, executable.display()),
+        ),
+        (
+            format!(r"{progid}\shell\open"),
+            Some("FriendlyAppName"),
+            "Deckstride".into(),
+        ),
+        (
+            format!(r"{progid}\shell\open\command"),
+            None,
+            open_command(executable),
+        ),
+        (
+            format!(r"Software\Classes\Applications\{exe_name}"),
+            Some("FriendlyAppName"),
+            "Deckstride".into(),
+        ),
+        (
+            r"Software\Deckstride\Capabilities".into(),
+            Some("ApplicationName"),
+            "Deckstride".into(),
+        ),
+        (
+            r"Software\Deckstride\Capabilities".into(),
+            Some("ApplicationDescription"),
+            "Deckstride presents PDFs and picture folders across screens".into(),
+        ),
+        (
+            r"Software\Deckstride\Capabilities\FileAssociations".into(),
+            Some(".pdf"),
+            "Deckstride.Document".into(),
+        ),
+        (
+            r"Software\RegisteredApplications".into(),
+            Some("Deckstride"),
+            r"Software\Deckstride\Capabilities".into(),
+        ),
+    ]
+}
+
 #[cfg(target_os = "windows")]
 pub fn register_pdf_association() -> Result<(), String> {
     use std::{ffi::c_void, os::windows::ffi::OsStrExt, ptr};
@@ -100,48 +153,8 @@ pub fn register_pdf_association() -> Result<(), String> {
     }
 
     let executable = std::env::current_exe().map_err(|error| error.to_string())?;
-    let executable_text = executable.to_string_lossy();
-    let icon = format!(r#"\"{executable_text}\",0"#);
-    let command = open_command(&executable);
-    let values = [
-        (
-            r"Software\Classes\Deckstride.Document",
-            None,
-            "Deckstride document",
-        ),
-        (
-            r"Software\Classes\Deckstride.Document\DefaultIcon",
-            None,
-            icon.as_str(),
-        ),
-        (
-            r"Software\Classes\Deckstride.Document\shell\open\command",
-            None,
-            command.as_str(),
-        ),
-        (
-            r"Software\Deckstride\Capabilities",
-            Some("ApplicationName"),
-            "Deckstride",
-        ),
-        (
-            r"Software\Deckstride\Capabilities",
-            Some("ApplicationDescription"),
-            "Fast multi-screen PDF presenter",
-        ),
-        (
-            r"Software\Deckstride\Capabilities\FileAssociations",
-            Some(".pdf"),
-            "Deckstride.Document",
-        ),
-        (
-            r"Software\RegisteredApplications",
-            Some("Deckstride"),
-            r"Software\Deckstride\Capabilities",
-        ),
-    ];
-    for (subkey, name, value) in values {
-        set_value(HKEY_CURRENT_USER, subkey, name, value)?;
+    for (subkey, name, value) in association_values(&executable) {
+        set_value(HKEY_CURRENT_USER, &subkey, name, &value)?;
     }
     // SAFETY: association refresh carries no payload for SHCNE_ASSOCCHANGED.
     unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, ptr::null(), ptr::null()) };
@@ -170,6 +183,55 @@ pub fn register_pdf_association() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn association_labels_name_deckstride_and_target_this_executable() {
+        let exe = Path::new(r"C:\Portable Apps\deckstride-x86_64.exe");
+        let values = association_values(exe);
+        let value = |key: &str, name: Option<&str>| {
+            values
+                .iter()
+                .find(|(k, n, _)| k == key && *n == name)
+                .map(|(_, _, v)| v.as_str())
+                .unwrap_or_else(|| panic!("missing {key} {name:?}"))
+        };
+        assert_eq!(
+            value(
+                r"Software\Classes\Applications\deckstride-x86_64.exe",
+                Some("FriendlyAppName")
+            ),
+            "Deckstride"
+        );
+        assert_eq!(
+            value(
+                r"Software\Classes\Deckstride.Document\shell\open",
+                Some("FriendlyAppName")
+            ),
+            "Deckstride"
+        );
+        assert_eq!(
+            value(r"Software\Deckstride\Capabilities", Some("ApplicationName")),
+            "Deckstride"
+        );
+        assert!(
+            value(
+                r"Software\Deckstride\Capabilities",
+                Some("ApplicationDescription")
+            )
+            .starts_with("Deckstride ")
+        );
+        assert_eq!(
+            value(
+                r"Software\Classes\Deckstride.Document\shell\open\command",
+                None
+            ),
+            open_command(exe)
+        );
+        assert_eq!(
+            value(r"Software\Classes\Deckstride.Document\DefaultIcon", None),
+            r#"\"C:\Portable Apps\deckstride-x86_64.exe\",0"#
+        );
+    }
 
     #[test]
     fn association_command_quotes_executable_and_document() {

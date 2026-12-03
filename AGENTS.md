@@ -25,7 +25,7 @@ selectable presenter/audience displays on Windows, macOS and Linux are a HARD
 requirement. Prove this first and iterate with the user on physical testing until
 it works. Presentation speed is the primary performance goal: prioritize first-page
 display, progressive preparation and measured cold/warm slide latency. Pre-rendered
-images and a source-SHA extraction.json sidecar cache are authorized; define its
+images and a source-id (content hash) extraction.json sidecar cache are authorized; define its
 contract before implementation. Presenter mode requires current/next previews and
 notes when extractable, with a current/next-only fallback. Both windows default to
 fullscreen. Also support picture folders in natural filename order, matching `.txt`

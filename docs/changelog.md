@@ -14,6 +14,9 @@
 - Remove the legacy `pdf-presenter` settings/cache migration; settings from pre-rename
   builds are no longer imported. The `--display-proof` title and the sleep-inhibitor
   id (`com.beffroi.deckstride`) now use the Deckstride name.
+- Windows: the executable's file description and product name are "Deckstride", and
+  the PDF association registers `FriendlyAppName` "Deckstride", so "Open with" and
+  Default apps show the application name instead of the crate description.
 - Code quality: split document loading, share the frame codec with the blank picture,
   rename identity fields (`source_id`, `identity`), and remove redundant frame copies,
   lock-held clones, double pack parsing and per-poll allocations.
