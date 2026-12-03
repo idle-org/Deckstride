@@ -593,7 +593,7 @@ pub fn validate_frame(w: u32, h: u32, len: usize) -> Result<(), String> {
         || h == 0
         || w > 4096
         || h > 4096
-        || w as u64 * h as u64 * 4 != len as u64
+        || u64::from(w) * u64::from(h) * 4 != len as u64
         || len > MAX_FRAME
     {
         Err("Invalid frame dimensions or length".into())

@@ -6,6 +6,9 @@ license.workspace = true
 repository.workspace = true
 description = "Portable multiscreen PDF and image presenter"
 
+
+[lints]
+workspace = true
 [dependencies]
 sys-locale = "=0.3.2"
 winit = "=0.30.13"

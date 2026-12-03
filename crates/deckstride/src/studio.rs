@@ -260,10 +260,10 @@ impl Studio {
         let pack_errors = if smoke {
             Vec::new()
         } else {
-            settings_path
-                .parent()
-                .map(crate::packs::load)
-                .unwrap_or_else(|| vec!["Settings directory unavailable for packs".into()])
+            settings_path.parent().map_or_else(
+                || vec!["Settings directory unavailable for packs".into()],
+                crate::packs::load,
+            )
         };
         let io = Bridge::with_program(Duration::from_secs(10), worker_program.clone());
         io.submit(0, 0, Request::LoadSettings(settings_path.clone()));
@@ -552,7 +552,7 @@ impl Studio {
     }
     pub fn timer_limit(&self) -> Option<Duration> {
         (self.layout.timer_mode == settings::TimerMode::Countdown)
-            .then(|| Duration::from_secs(self.layout.countdown_seconds as u64))
+            .then(|| Duration::from_secs(u64::from(self.layout.countdown_seconds)))
     }
     pub fn presentation_action(&mut self) {
         self.timer
@@ -1130,7 +1130,7 @@ impl Studio {
             DisplayAction::Swap
                 if trial.is_none() && self.route_trial.is_none() && !self.presentation_started =>
             {
-                self.execute(Action::SwapRoutes)
+                self.execute(Action::SwapRoutes);
             }
             DisplayAction::Keep | DisplayAction::Revert
                 if trial.is_some() && trial == self.route_trial.as_ref().map(|t| t.id) =>
@@ -1410,7 +1410,7 @@ impl Studio {
                     }
                 }
                 Err(e) => self.status = format!("Settings: {e}"),
-            };
+            }
             self.initialized = true;
         }
     }

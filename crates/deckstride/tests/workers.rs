@@ -154,7 +154,7 @@ fn output_host_reports_a_program_that_cannot_start() {
         .rx
         .recv_timeout(std::time::Duration::from_secs(10))
         .expect("spawn failures are reported, not hidden");
-    assert!(!ack.status.is_empty());
+    assert_ne!(ack.status, "");
     assert_eq!(
         ack.page, None,
         "nothing is shown by a host that never started"

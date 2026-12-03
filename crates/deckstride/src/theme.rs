@@ -359,9 +359,9 @@ fn sotv_palette(colors: [u32; 8], light: bool) -> Palette {
         colors.map(|hex| Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8));
     let mix = |a: Color32, b: Color32| {
         Color32::from_rgb(
-            ((a.r() as u16 + b.r() as u16) / 2) as u8,
-            ((a.g() as u16 + b.g() as u16) / 2) as u8,
-            ((a.b() as u16 + b.b() as u16) / 2) as u8,
+            u16::midpoint(u16::from(a.r()), u16::from(b.r())) as u8,
+            u16::midpoint(u16::from(a.g()), u16::from(b.g())) as u8,
+            u16::midpoint(u16::from(a.b()), u16::from(b.b())) as u8,
         )
     };
     Palette {

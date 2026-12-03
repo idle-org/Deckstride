@@ -206,8 +206,7 @@ fn builtin_catalog(language: ResolvedLanguage) -> Option<&'static Catalog> {
 pub fn display_revert_countdown(ctx: &egui::Context, seconds: u64) -> String {
     match ctx
         .data(|data| data.get_temp::<ActiveLanguage>(language_id()))
-        .map(|active| active.builtin)
-        .unwrap_or(ResolvedLanguage::En)
+        .map_or(ResolvedLanguage::En, |active| active.builtin)
     {
         ResolvedLanguage::Fr => {
             format!("Retour automatique dans {seconds} s. Échap pour annuler.")

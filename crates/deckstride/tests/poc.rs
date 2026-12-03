@@ -129,7 +129,7 @@ fn window_geometry_handles_negative_coordinates_and_rehearsal() {
 
 #[test]
 fn arguments_are_validated_without_a_desktop() {
-    let parse = |args: &[&str]| Options::parse(args.iter().map(|s| s.to_string()));
+    let parse = |args: &[&str]| Options::parse(args.iter().map(std::string::ToString::to_string));
     let opts = parse(&["--presenter", "2", "--audience", "3", "--windowed"]).unwrap();
     assert_eq!(
         (opts.presenter, opts.audience, opts.windowed),
@@ -154,9 +154,9 @@ fn arguments_are_validated_without_a_desktop() {
 #[test]
 fn presenter_controls_hit_correctly_at_multiple_scales() {
     for (w, h) in [(960, 640), (1920, 1280), (1920, 1080), (480, 320)] {
-        let scale = (w as f64 / 960.).min(h as f64 / 640.);
-        let ox = (w as f64 - 960. * scale) / 2.;
-        let oy = (h as f64 - 640. * scale) / 2.;
+        let scale = (f64::from(w) / 960.).min(f64::from(h) / 640.);
+        let ox = (f64::from(w) - 960. * scale) / 2.;
+        let oy = (f64::from(h) - 640. * scale) / 2.;
         for b in &paint::BUTTONS {
             assert_eq!(
                 paint::hit_test(w, h, ox + (b.x + 20.) * scale, oy + (b.y + 20.) * scale),

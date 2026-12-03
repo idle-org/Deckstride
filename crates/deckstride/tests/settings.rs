@@ -106,8 +106,11 @@ fn monitor_recovery_preserves_survivors_and_distinct_groups() {
     );
     let one = routes.resolve(&["c".into()], 0);
     assert_eq!(one.presenter, vec!["c"]);
-    assert!(one.presentation.is_empty());
-    assert!(routes.resolve(&[], 0).presenter.is_empty());
+    assert_eq!(one.presentation, [] as [std::string::String; 0]);
+    assert_eq!(
+        routes.resolve(&[], 0).presenter,
+        [] as [std::string::String; 0]
+    );
     let fallback = Routes::default().resolve(&["a".into(), "b".into(), "c".into()], 1);
     assert_eq!(fallback.presenter, vec!["b"]);
     assert_eq!(fallback.presentation, vec!["a"]);
@@ -115,11 +118,9 @@ fn monitor_recovery_preserves_survivors_and_distinct_groups() {
         presenter: vec!["a".into()],
         presentation: vec![],
     };
-    assert!(
-        rehearsal
-            .resolve(&["a".into(), "b".into()], 0)
-            .presentation
-            .is_empty()
+    assert_eq!(
+        rehearsal.resolve(&["a".into(), "b".into()], 0).presentation,
+        [] as [std::string::String; 0]
     );
 }
 
@@ -305,7 +306,8 @@ fn display_layout_profiles_roundtrip_migrate_and_validate() {
         .size = 0.;
     assert!(bad.validate().is_err());
     bad = loaded.clone();
-    bad.display_layouts.insert("".into(), Default::default());
+    bad.display_layouts
+        .insert(String::new(), Default::default());
     assert!(bad.validate().is_err());
     bad = loaded.clone();
     for i in 0..128 {
@@ -408,7 +410,7 @@ fn output_screen_modes_roundtrip_and_fall_back_to_global() {
 #[test]
 fn single_screen_preferences_are_additive_bounded_and_roundtrip() {
     let old: Settings = toml::from_str("version = 1").unwrap();
-    assert!(old.single_screens.is_empty());
+    assert_eq!(old.single_screens, [] as [std::string::String; 0]);
     let mut s = old;
     s.single_screens = vec!["one".into(), "disconnected#1".into()];
     let temp = tempfile::tempdir().unwrap();
@@ -419,7 +421,7 @@ fn single_screen_preferences_are_additive_bounded_and_roundtrip() {
         s.single_screens
     );
     for ids in [
-        vec!["".into()],
+        vec![String::new()],
         vec!["a".repeat(1025)],
         vec!["one".into(), "one".into()],
         (0..33).map(|i| i.to_string()).collect(),

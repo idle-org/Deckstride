@@ -393,7 +393,7 @@ pub fn load(root: &Path) -> Vec<String> {
                                 })
                         }) =>
                     {
-                        languages.push(pack)
+                        languages.push(pack);
                     }
                     Ok(_) => errors.push(format!("{}: duplicate pack or locale", path.display())),
                     Err(error) => errors.push(format!("{}: {error}", path.display())),
@@ -412,7 +412,7 @@ pub fn load(root: &Path) -> Vec<String> {
                             .iter()
                             .any(|old: &ThemePack| old.manifest.id == pack.manifest.id) =>
                     {
-                        themes.push(pack)
+                        themes.push(pack);
                     }
                     Ok(_) => errors.push(format!("{}: duplicate pack identifier", path.display())),
                     Err(error) => errors.push(format!("{}: {error}", path.display())),
@@ -653,7 +653,7 @@ mod tests {
         assert_eq!(translation("eo-example", "Close"), Some("Fermi"));
         assert_eq!(install_theme(temp.path(), &theme).unwrap(), "example-theme");
         assert!(packed_theme("example-theme/night").is_some());
-        assert!(load(temp.path()).is_empty());
+        assert_eq!(load(temp.path()), [] as [std::string::String; 0]);
         assert_eq!(language_packs()[0].revision, 1);
         assert_eq!(theme_packs()[0].revision, 1);
         let ctx = egui::Context::default();

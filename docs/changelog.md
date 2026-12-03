@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### 0.1.110
+
+- Adopt 15 pedantic Clippy lints workspace-wide (enforced by the existing
+  `-D warnings` CI), fixing every site: raw-pointer borrows (`&raw mut`), lossless
+  `From` conversions, `map_or`, `is_empty` assertions, overflow-free midpoints,
+  checked `Instant` subtraction in tests and consistent statement semicolons. The
+  declined pedantic lints and their rationale are recorded in
+  `docs/development/code-quality-review.md`.
+
 ### 0.1.109
 
 - Raise test coverage of the least-covered modules (line coverage 87.70% overall):

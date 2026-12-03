@@ -428,7 +428,7 @@ impl NativeWindow {
         let ctx = self.ctx.clone();
         let display_action = &mut self.display_action;
         let zoom_change = &mut self.zoom_change;
-        let mut presentation_view = setup.map(|s| s.zoom.view).unwrap_or_default();
+        let mut presentation_view = setup.map_or_default(|s| s.zoom.view);
         let mut overlay_rects = None;
         let output = ctx.run_ui(input, |ui| match role {
             Role::Presenter => presenter_ui::presenter_on_display(
@@ -486,15 +486,16 @@ impl NativeWindow {
                         ui.max_rect(),
                         tex.id(),
                         [frame.info.width, frame.info.height],
-                        setup
-                            .map(|s| s.slide_colors)
-                            .unwrap_or(crate::settings::SlideColors {
+                        setup.map_or(
+                            crate::settings::SlideColors {
                                 page_background: [0; 3],
                                 fit_padding: [0; 3],
-                            }),
+                            },
+                            |s| s.slide_colors,
+                        ),
                         crate::zoom::Sync {
                             view,
-                            ..setup.map(|s| s.zoom).unwrap_or_default()
+                            ..setup.map_or_default(|s| s.zoom)
                         },
                     );
                     if let Some(setup) = setup {
@@ -540,10 +541,10 @@ impl NativeWindow {
                 )
             }),
             blank,
-            colors: setup.map(|s| s.slide_colors).unwrap_or_default(),
+            colors: setup.map_or_default(|s| s.slide_colors),
             zoom: crate::zoom::Sync {
                 view: presentation_view,
-                ..setup.map(|s| s.zoom).unwrap_or_default()
+                ..setup.map_or_default(|s| s.zoom)
             },
         });
         let restored = cache_key.as_ref().is_some_and(|key| {
@@ -594,7 +595,7 @@ impl NativeWindow {
                         uv,
                         &setup.overlay,
                         crate::tools::slide_paint_scale(target),
-                    )
+                    );
                 },
             );
             let overlay_primitives = self
@@ -700,7 +701,7 @@ fn monitors(el: &ActiveEventLoop) -> (Vec<(Monitor, MonitorHandle)>, usize) {
             let count = names.entry(name.clone()).or_insert(0);
             *count += 1;
             let m = Monitor {
-                id: format!("{name}#{}", count),
+                id: format!("{name}#{count}"),
                 name,
                 origin: h.position().into(),
                 size: h.size().into(),
@@ -1799,7 +1800,7 @@ impl ApplicationHandler for App {
                 }
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
-                self.windows[index].window.request_redraw()
+                self.windows[index].window.request_redraw();
             }
             WindowEvent::RedrawRequested => {
                 let frame = self.host.as_ref().and_then(|h| {

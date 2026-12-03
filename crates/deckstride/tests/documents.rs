@@ -70,9 +70,9 @@ fn missing_conflicting_and_bad_notes_do_not_block_images() {
     std::fs::write(temp.path().join("a.txt"), "").unwrap();
     assert_eq!(load().info.notes[0], "");
     std::fs::write(temp.path().join("notes.json"), "broken").unwrap();
-    assert!(!load().info.warnings.is_empty());
+    assert_ne!(load().info.warnings, [] as [std::string::String; 0]);
     std::fs::remove_file(temp.path().join("notes.toml")).unwrap();
-    assert!(!load().info.warnings.is_empty());
+    assert_ne!(load().info.warnings, [] as [std::string::String; 0]);
     std::fs::write(temp.path().join("a.txt"), [255]).unwrap();
     assert!(load().info.warnings.len() >= 2);
 }
@@ -117,7 +117,7 @@ fn fast_open_defers_notes_and_versioned_examples_are_valid() {
     std::fs::write(temp.path().join("slide.txt"), "Deferred note").unwrap();
     let fast = Document::open_slides(temp.path(), temp.path().join("cache")).unwrap();
     assert_eq!(fast.info.notes, vec![""]);
-    assert!(!fast.render(0, 320).unwrap().rgba.is_empty());
+    assert_ne!(fast.render(0, 320).unwrap().rgba, [] as [u8; 0]);
     let notes = Document::open(temp.path(), temp.path().join("cache")).unwrap();
     assert_eq!(notes.info.notes, vec!["Deferred note"]);
     let settings: settings::Settings = toml::from_str(include_str!(

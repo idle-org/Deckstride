@@ -361,7 +361,8 @@ impl X11Lease {
             return None;
         }
         let (mut major, mut minor) = (0, 0);
-        let available = unsafe { (xss.XScreenSaverQueryVersion)(display, &mut major, &mut minor) };
+        let available =
+            unsafe { (xss.XScreenSaverQueryVersion)(display, &raw mut major, &raw mut minor) };
         if available == 0 || (major, minor) < (1, 1) {
             unsafe {
                 (lib.XCloseDisplay)(display);

@@ -34,7 +34,7 @@ fn overlay_input_is_bounded_and_normalized() {
 fn toolbox_discards_oldest_mark_and_maps_visible_crop() {
     let mut tools = Toolbox::default();
     tools.select(deckstride::tools::Tool::Arrow);
-    for index in 0..MAX_MARKS + 1 {
+    for index in 0..=MAX_MARKS {
         assert!(tools.begin_mark([index as f32 / 100., 0.5]));
         tools.end_mark();
     }
@@ -135,7 +135,7 @@ fn toolbox_drags_undoes_and_clears_marks_per_tool() {
     assert!(!tools.update_mark([0.3, 0.3]));
     assert_eq!(tools.overlay.marks.len(), 1);
     assert!(tools.clear());
-    assert!(tools.overlay.marks.is_empty());
+    assert_eq!(tools.overlay.marks, [] as [deckstride::tools::Mark; 0]);
     assert!(!tools.clear() && !tools.undo(), "nothing left to remove");
     tools.select(Tool::Pointer);
     assert!(tools.set_pointer(Some([0.5, 0.5])));

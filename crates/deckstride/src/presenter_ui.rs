@@ -153,7 +153,7 @@ pub fn zoom_gestures_in(
             i.smooth_scroll_delta = Vec2::ZERO;
             scroll
         });
-        let pinch = ui.input(|i| i.zoom_delta());
+        let pinch = ui.input(egui::InputState::zoom_delta);
         if scroll != 0. || pinch != 1. {
             next.scale =
                 (view.scale * (scroll * 0.002).clamp(-0.7, 0.7).exp() * pinch).clamp(1., 8.);
@@ -1251,7 +1251,7 @@ fn notes_pane(ui: &mut Ui, ctx: &Context, s: &mut Studio, native: &mut UiState, 
                 )
             });
             for _ in 0..14 {
-                let mid = (lo + hi) / 2.;
+                let mid = f32::midpoint(lo, hi);
                 let candidate = ui.fonts_mut(|f| {
                     f.layout(
                         text.into(),
@@ -2204,8 +2204,7 @@ fn browser_screen_settings(ui: &mut Ui, s: &mut Studio) {
             .browser_monitor
             .as_ref()
             .and_then(|id| s.monitors.iter().find(|m| &m.id == id))
-            .map(|m| m.name.as_str())
-            .unwrap_or(tr(&locale, "Presenter screen"));
+            .map_or(tr(&locale, "Presenter screen"), |m| m.name.as_str());
         egui::ComboBox::from_id_salt("browser-monitor")
             .width(ui.available_width().max(80.))
             .selected_text(selected)
