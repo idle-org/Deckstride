@@ -312,6 +312,10 @@ pub fn theme(ctx: &Context) {
         style
             .text_styles
             .insert(egui::TextStyle::Body, FontId::proportional(15.));
+        // egui's 9-point default made hints and status lines hard to read.
+        style
+            .text_styles
+            .insert(egui::TextStyle::Small, FontId::proportional(12.5));
     });
 }
 fn fullscreen_button(ui: &mut Ui, s: &mut Studio) {
@@ -564,6 +568,8 @@ fn layout_section(ui: &mut Ui, title: &str, content: impl FnOnce(&mut Ui)) {
             content(ui);
         });
 }
+/// One layout row: a left-aligned visibility checkbox in a fixed column, then a
+/// whole-number size slider with its unit (the size's meaning is on hover).
 fn widget(
     ui: &mut Ui,
     label: &str,
@@ -573,14 +579,50 @@ fn widget(
     size_label: &str,
 ) {
     let locale = ui.ctx().clone();
-    ui.spacing_mut().slider_width = (ui.available_width() - 155.).clamp(60., 160.);
-    ui.horizontal_wrapped(|ui| {
-        ui.add_sized([150., 30.], egui::Checkbox::new(&mut w.show, label));
+    let suffix = match size_label {
+        "Space (%)" => " %",
+        "Text size" => " px",
+        _ => "",
+    };
+    ui.spacing_mut().slider_width = (ui.available_width() - 250.).clamp(80., 220.);
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            Vec2::new(170., ui.spacing().interact_size.y),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(170.);
+                ui.checkbox(&mut w.show, label);
+            },
+        );
         ui.add_enabled(
             w.show,
-            egui::Slider::new(&mut w.size, min..=max).text(tr(&locale, size_label)),
-        );
+            egui::Slider::new(&mut w.size, min..=max)
+                .step_by(1.)
+                .fixed_decimals(0)
+                .suffix(suffix),
+        )
+        .on_hover_text(tr(&locale, size_label));
     });
+}
+
+/// The built-in layout presets, each derived from the default layout.
+fn layout_presets() -> [(&'static str, Layout); 3] {
+    let balanced = Layout::default();
+    let mut slide_focus = Layout::default();
+    slide_focus.previous.show = false;
+    slide_focus.next.show = false;
+    slide_focus.notes.show = false;
+    slide_focus.elapsed.show = false;
+    slide_focus.clock.show = false;
+    let mut notes_first = Layout::default();
+    notes_first.notes.show = true;
+    notes_first.notes.size = 60.;
+    notes_first.previous.show = false;
+    [
+        ("Balanced", balanced),
+        ("Slide focus", slide_focus),
+        ("Notes first", notes_first),
+    ]
 }
 fn timer_buttons(ui: &mut Ui, s: &mut Studio) {
     let locale = ui.ctx().clone();
@@ -694,10 +736,14 @@ fn timer_height(layout: &Layout, position: TimerPosition) -> f32 {
     .map(|(w, _)| w.size * 1.3 + 36.)
     .fold(0., f32::max)
 }
-fn timers(ui: &mut Ui, s: &Studio, layout: &Layout, position: TimerPosition) {
-    let locale = ui.ctx().clone();
+/// Timer cards shown at `position`: widget settings, label and current value.
+fn timer_entries<'a>(
+    s: &Studio,
+    layout: &'a Layout,
+    position: TimerPosition,
+) -> Vec<(&'a crate::settings::Widget, &'static str, String)> {
     let secs = s.timer.seconds(Instant::now(), s.timer_limit());
-    let entries = [
+    [
         (
             &layout.elapsed,
             layout.elapsed_position,
@@ -714,11 +760,36 @@ fn timers(ui: &mut Ui, s: &Studio, layout: &Layout, position: TimerPosition) {
             "Time · HH:MM",
             chrono::Local::now().format("%H:%M").to_string(),
         ),
-    ];
-    let count = entries
-        .iter()
-        .filter(|(w, p, _, _)| w.show && *p == position)
-        .count();
+    ]
+    .into_iter()
+    .filter(|(w, p, _, _)| w.show && *p == position)
+    .map(|(w, _, label, value)| (w, label, value))
+    .collect()
+}
+
+/// Width of the header timer cards at their full text size, including gaps.
+fn header_timers_width(ctx: &Context, s: &Studio, layout: &Layout) -> f32 {
+    let entries = timer_entries(s, layout, TimerPosition::Header);
+    let gaps =
+        entries.len().saturating_sub(1) as f32 * (12. + ctx.global_style().spacing.item_spacing.x);
+    entries
+        .into_iter()
+        .map(|(w, _, value)| {
+            ctx.fonts_mut(|fonts| {
+                fonts
+                    .layout_no_wrap(value, FontId::proportional(w.size), Color32::WHITE)
+                    .size()
+                    .x
+            }) + 24.
+        })
+        .sum::<f32>()
+        + gaps
+}
+
+fn timers(ui: &mut Ui, s: &Studio, layout: &Layout, position: TimerPosition) {
+    let locale = ui.ctx().clone();
+    let entries = timer_entries(s, layout, position);
+    let count = entries.len();
     if count == 0 {
         return;
     }
@@ -744,11 +815,7 @@ fn timers(ui: &mut Ui, s: &Studio, layout: &Layout, position: TimerPosition) {
         available.y
     }
     .max(1.);
-    for (index, (w, _, label, value)) in entries
-        .into_iter()
-        .filter(|(w, p, _, _)| w.show && *p == position)
-        .enumerate()
-    {
+    for (index, (w, label, value)) in entries.into_iter().enumerate() {
         if index > 0 {
             ui.add_space(12.);
         }
@@ -840,6 +907,7 @@ pub fn presenter(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
         layout_open: s.layout_open,
         layout_target: None,
         preferences_open: s.preferences_open,
+        about_open: s.about_open,
         menu_open: s.menu_open,
     };
     presenter_view(ui, s, native, &mut view, None, false);
@@ -849,6 +917,7 @@ pub fn presenter(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
     s.layout = view.layout;
     s.layout_open = view.layout_open;
     s.preferences_open = view.preferences_open;
+    s.about_open = view.about_open;
     s.menu_open = view.menu_open;
 }
 /// A native presenter always edits and renders the layout of its own monitor.
@@ -919,7 +988,7 @@ fn presenter_view(
             s.actions.push(Action::SwapRoutes);
             ui.close();
         }
-        if s.route_trial.is_some() && ui.button("Revert display change").clicked() {
+        if s.route_trial.is_some() && ui.button(tr(&locale, "Revert display change")).clicked() {
             s.actions.push(Action::RevertRoutes);
             ui.close();
         }
@@ -942,9 +1011,22 @@ fn presenter_view(
     } else {
         timer_height(&view.layout, TimerPosition::Header)
     };
-    let separate_header_timers =
-        header_timer_height > 100. || (header_timer_height > 0. && screen.width() < 1400.);
-    let header_controls_height = if screen.width() < 1100. { 76. } else { 44. };
+    // The header buttons' one-row width is measured while drawing (it depends on the
+    // language and on which buttons are shown); before the first measurement, fall
+    // back to typical widths.
+    let buttons = ctx
+        .data(|data| data.get_temp::<f32>(egui::Id::new(HEADER_BUTTONS_WIDTH)))
+        .unwrap_or(if screen.width() < 1100. {
+            f32::INFINITY
+        } else {
+            1000.
+        });
+    let (separate_header_timers, header_controls_height) = header_rows(
+        screen.width() - 20.,
+        buttons,
+        header_timer_height,
+        ctx.global_style().spacing.item_spacing.x + header_timers_width(&ctx, s, &view.layout),
+    );
     let header_height = (header_timer_height
         + 20.
         + if separate_header_timers {
@@ -1046,6 +1128,9 @@ fn presenter_view(
     }
     if view.preferences_open {
         preferences_window(&ctx, s, &mut view.preferences_open);
+    }
+    if view.about_open {
+        about_window(&ctx, &mut view.about_open);
     }
     if s.displays_open {
         displays_window(&ctx, s);
@@ -1393,6 +1478,38 @@ fn slide_previews(
 }
 
 /// Header bar: menu, timers and quick controls.
+/// Header arrangement for `room` pixels of width: whether the timers need their own
+/// row, and the height of the button area (one row, or two when the buttons wrap).
+/// `timers` is the width the timer cards add after the buttons; timers taller than
+/// 100 px always get their own row.
+fn header_rows(room: f32, buttons: f32, timer_height: f32, timers: f32) -> (bool, f32) {
+    let separate = timer_height > 100. || (timer_height > 0. && buttons + timers > room);
+    (separate, if buttons > room { 76. } else { 44. })
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::header_rows;
+
+    #[test]
+    fn timers_stay_inline_only_when_buttons_and_timers_fit() {
+        // 1280-pixel screen: 909 px of buttons plus 220 px of timers fit.
+        assert_eq!(header_rows(1260., 909., 70., 220.), (false, 44.));
+        // 1024-pixel screen: the buttons fit, the timers move to their own row.
+        assert_eq!(header_rows(1004., 909., 70., 220.), (true, 44.));
+        // Exactly full is still inline.
+        assert_eq!(header_rows(1129., 909., 70., 220.), (false, 44.));
+        // Wrapped buttons (infinite width) need two rows and separate timers.
+        assert_eq!(header_rows(700., f32::INFINITY, 70., 220.), (true, 76.));
+        // Large timers always get their own row; hidden timers never do.
+        assert_eq!(header_rows(3000., 909., 120., 220.), (true, 44.));
+        assert_eq!(header_rows(500., 909., 0., 0.), (false, 76.));
+    }
+}
+
+/// Temporary-memory key of the header buttons' measured one-row width.
+const HEADER_BUTTONS_WIDTH: &str = "presenter-header-buttons-width";
+
 fn presenter_header(
     ui: &mut Ui,
     ctx: &Context,
@@ -1436,28 +1553,39 @@ fn presenter_header(
                     .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .open_bool(&mut menu_open)
                     .show(|ui| {
+                        // The popup offers its scroll area less than the free screen
+                        // height; ask for all of it so the whole menu shows when it fits.
+                        let room = (screen.bottom() - trigger.rect.bottom() - 16.).max(80.);
                         egui::ScrollArea::vertical()
-                            .max_height((screen.bottom() - trigger.rect.bottom() - 16.).max(80.))
-                            .show(ui, |ui| menu(ui, s, &mut view.preferences_open));
+                            .max_height(room)
+                            .min_scrolled_height(room)
+                            .show(ui, |ui| {
+                                menu(ui, s, &mut view.preferences_open, &mut view.about_open);
+                            });
                     });
                 view.menu_open = menu_open;
+                // Groups: setup, presenting aids, timer, then output visibility.
+                ui.separator();
                 if ui.button(tr(ctx, "Displays")).clicked() {
                     s.begin_display_edit();
                 }
+                if !single && ui.button(tr(ctx, "Layout")).clicked() {
+                    view.layout_open = !view.layout_open;
+                }
+                fullscreen_button(ui, s);
+                ui.separator();
                 button(
                     ui,
                     tr(ctx, "All slides"),
                     Action::OpenBrowser,
                     &mut s.actions,
                 );
-                if !single && ui.button(tr(ctx, "Layout")).clicked() {
-                    view.layout_open = !view.layout_open;
-                }
                 if ui.button(tr(ctx, "Tools")).clicked() {
                     s.toolbox.open = !s.toolbox.open;
                 }
-                fullscreen_button(ui, s);
+                ui.separator();
                 timer_buttons(ui, s);
+                ui.separator();
                 let inactive =
                     s.blanked || (!single && s.routes.presentation.is_empty()) || s.count() == 0;
                 let color = if inactive {
@@ -1467,23 +1595,29 @@ fn presenter_header(
                 };
                 let (indicator, _) = ui.allocate_exact_size(Vec2::splat(12.), Sense::hover());
                 ui.painter().circle_filled(indicator.center(), 5., color);
-                if ui
-                    .button(
-                        egui::RichText::new(if s.blanked {
-                            tr(ctx, "Show slides")
-                        } else {
-                            tr(ctx, "Blank slides")
-                        })
-                        .color(if s.blanked {
-                            ui.visuals().error_fg_color
-                        } else {
-                            ui.visuals().hyperlink_color
-                        }),
-                    )
-                    .clicked()
-                {
+                let blank = ui.button(
+                    egui::RichText::new(if s.blanked {
+                        tr(ctx, "Show slides")
+                    } else {
+                        tr(ctx, "Blank slides")
+                    })
+                    .color(if s.blanked {
+                        ui.visuals().error_fg_color
+                    } else {
+                        ui.visuals().hyperlink_color
+                    }),
+                );
+                if blank.clicked() {
                     s.actions.push(Action::Blank);
                 }
+                // The last button sits below the Menu button only if the row wrapped.
+                let width = if blank.rect.top() > trigger.rect.bottom() {
+                    f32::INFINITY
+                } else {
+                    blank.rect.right() - ui.min_rect().left()
+                };
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(egui::Id::new(HEADER_BUTTONS_WIDTH), width));
                 if !single && !separate_header_timers {
                     timers(ui, s, &view.layout, TimerPosition::Header);
                 }
@@ -1644,6 +1778,9 @@ fn layout_editor(
     egui::Window::new(tr(ctx, "Presenter layout"))
         .id(egui::Id::new("layout-window"))
         .open(&mut open)
+        // Open on the right so the current slide it edits stays in view.
+        .pivot(egui::Align2::RIGHT_TOP)
+        .default_pos(ctx.content_rect().right_top() + Vec2::new(-16., 16.))
         .default_size(Vec2::new(560., 680.).min(ctx.content_rect().size() - Vec2::splat(48.)))
         .min_size(Vec2::new(320., 320.))
         .max_size((ctx.content_rect().size() - Vec2::splat(32.)).max(Vec2::splat(1.)))
@@ -1701,21 +1838,14 @@ fn layout_editor(
                 .show(ui, |ui| {
                     layout_section(ui, tr(ctx, "Start with a preset"), |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            if ui.button(tr(ctx, "Balanced")).clicked() {
-                                *layout = Layout::default();
-                            }
-                            if ui.button(tr(ctx, "Slide focus")).clicked() {
-                                *layout = Layout::default();
-                                layout.previous.show = false;
-                                layout.next.show = false;
-                                layout.notes.show = false;
-                                layout.elapsed.show = false;
-                                layout.clock.show = false;
-                            }
-                            if ui.button(tr(ctx, "Notes first")).clicked() {
-                                layout.notes.show = true;
-                                layout.notes.size = 60.;
-                                layout.previous.show = false;
+                            // The matching preset stays highlighted until edited.
+                            for (name, preset) in layout_presets() {
+                                if ui
+                                    .selectable_label(*layout == preset, tr(ctx, name))
+                                    .clicked()
+                                {
+                                    *layout = preset;
+                                }
                             }
                         });
                     });
@@ -1799,6 +1929,9 @@ fn layout_editor(
                         ui.add_enabled(
                             layout.slide_progress,
                             egui::Slider::new(&mut layout.slide_progress_height, 8. ..=120.)
+                                .step_by(1.)
+                                .fixed_decimals(0)
+                                .suffix(" px")
                                 .text(tr(ctx, "Bar height")),
                         );
                     });
@@ -1974,25 +2107,21 @@ fn displays_window(ctx: &Context, s: &mut Studio) {
                     });
                 ui.add_space(8.);
             }
-            if ui.button(tr(ctx, "Swap groups")).clicked()
-                && !s.draft_routes.presentation.is_empty()
-            {
-                s.swap_draft_groups();
-            }
-            ui.checkbox(
-                &mut s.draft_presenter_fullscreen,
-                tr(ctx, "Presenter fullscreen"),
-            );
-            ui.checkbox(
-                &mut s.draft_presentation_fullscreen,
-                tr(ctx, "Slides fullscreen"),
-            );
-            button(
-                ui,
-                tr(ctx, "Apply changes"),
-                Action::ApplyRoutes,
-                &mut s.actions,
-            );
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(
+                    &mut s.draft_presenter_fullscreen,
+                    tr(ctx, "Presenter fullscreen"),
+                );
+                ui.checkbox(
+                    &mut s.draft_presentation_fullscreen,
+                    tr(ctx, "Slides fullscreen"),
+                );
+                if ui.button(tr(ctx, "Swap groups")).clicked()
+                    && !s.draft_routes.presentation.is_empty()
+                {
+                    s.swap_draft_groups();
+                }
+            });
             ui.small(tr(
                 ctx,
                 "Output visibility is preserved while previewing display changes.",
@@ -2004,6 +2133,17 @@ fn displays_window(ctx: &Context, s: &mut Studio) {
                     ui.visuals().warn_fg_color,
                     tr(ctx, "Window positioning can be unreliable in windowed mode, especially on Linux. Switch back to fullscreen if you experience positioning issues."),
                 );
+            }
+            ui.separator();
+            // The one action that changes screens is the window's primary button.
+            if ui
+                .add(
+                    egui::Button::new(egui::RichText::new(tr(ctx, "Apply changes")).strong())
+                        .fill(ui.visuals().selection.bg_fill),
+                )
+                .clicked()
+            {
+                s.actions.push(Action::ApplyRoutes);
             }
         });
     s.displays_open &= open;
@@ -2206,7 +2346,7 @@ fn browser_screen_settings(ui: &mut Ui, s: &mut Studio) {
             .and_then(|id| s.monitors.iter().find(|m| &m.id == id))
             .map_or(tr(&locale, "Presenter screen"), |m| m.name.as_str());
         egui::ComboBox::from_id_salt("browser-monitor")
-            .width(ui.available_width().max(80.))
+            .width(ui.available_width().clamp(80., 320.))
             .selected_text(selected)
             .show_ui(ui, |ui| {
                 ui.selectable_value(
@@ -2263,14 +2403,22 @@ fn paint_browser_scrollbar(ui: &Ui, inner: Rect, content_height: f32, offset: f3
     );
 }
 pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
+    ui.painter()
+        .rect_filled(ui.max_rect(), 0., ui.visuals().panel_fill);
+    let inset = ui.max_rect().shrink(12.);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(inset), |ui| {
+        browser_body(ui, s, native);
+    });
+}
+
+/// Slide browser contents inside the window margin.
+fn browser_body(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
     let browser_width = ui.available_width();
     let footer_rect = Rect::from_min_max(
         Pos2::new(ui.max_rect().left(), ui.max_rect().bottom() - 44.),
         ui.max_rect().max,
     );
     let locale = ui.ctx().clone();
-    ui.painter()
-        .rect_filled(ui.max_rect(), 0., ui.visuals().panel_fill);
     if s.change_on_click
         || s.browser_preview
             .is_some_and(|(generation, page)| generation != s.generation || page >= s.count())
@@ -2307,61 +2455,32 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
                     }
                     ui.separator();
                     ui.horizontal_wrapped(|ui| {
-                        let accent = ui.visuals().selection.bg_fill;
-                        let text = ui.visuals().selection.stroke.color;
-                        if ui
-                            .add_enabled(
-                                s.count() > 0,
-                                egui::Button::new(
-                                    egui::RichText::new(tr(&locale, "Show selected"))
-                                        .strong()
-                                        .color(text),
-                                )
-                                .fill(accent)
-                                .min_size(Vec2::new(120., 28.)),
-                            )
-                            .clicked()
-                        {
-                            s.actions.push(Action::Go(s.browser_selected));
-                        }
-                        ui.checkbox(&mut s.change_on_click, tr(&locale, "Change on click"));
-                        ui.colored_label(
-                            if s.change_on_click {
-                                ui.visuals().warn_fg_color
-                            } else {
-                                ui.visuals().hyperlink_color
-                            },
-                            tr(
-                                &locale,
-                                if s.change_on_click {
-                                    "Live browsing"
-                                } else {
-                                    "Safe browsing"
-                                },
-                            ),
-                        ).on_hover_text(tr(
-                    &locale,
-                    if s.change_on_click {
-                        "Click changes presentation"
-                    } else {
-                        "Click to select. Double-click to preview. Show selected to present."
-                    },
-                ));
+                        // Explicit two-way switch: selecting is safe; live clicks change
+                        // the audience output and are highlighted as such.
+                        ui.selectable_value(
+                            &mut s.change_on_click,
+                            false,
+                            tr(&locale, "Click selects"),
+                        )
+                        .on_hover_text(tr(
+                            &locale,
+                            "Click to select. Double-click to preview. Show selected to present.",
+                        ));
+                        let live_color = if s.change_on_click {
+                            ui.visuals().warn_fg_color
+                        } else {
+                            ui.visuals().text_color()
+                        };
+                        ui.selectable_value(
+                            &mut s.change_on_click,
+                            true,
+                            egui::RichText::new(tr(&locale, "Click shows live")).color(live_color),
+                        )
+                        .on_hover_text(tr(&locale, "Click changes presentation"));
                     });
                 });
         });
     ui.add_space(4.);
-    ui.label(format!(
-        "{} {} · {} {}",
-        tr(&locale, "Selected"),
-        if s.count() == 0 {
-            0
-        } else {
-            s.browser_selected + 1
-        },
-        tr(&locale, "Current"),
-        if s.count() == 0 { 0 } else { s.requested + 1 },
-    ));
     if !s.jump.is_empty() {
         ui.label(format!(
             "{} {} — {}",
@@ -2385,10 +2504,19 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
     let size = ((width - gap * (cols - 1) as f32) / cols as f32).max(1.);
     let rows = s.count().div_ceil(cols);
     s.visible_thumbs.clear();
-    let row_height = size * 0.5625 + 50.;
-    let scroll = egui::ScrollArea::vertical()
+    let row_height = size * 0.5625 + 36.;
+    let viewport_height = (footer_rect.top() - ui.cursor().top() - 8.).max(0.);
+    let mut grid = egui::ScrollArea::vertical();
+    if std::mem::take(&mut s.browser_reveal) && s.count() > 0 {
+        // Centre the selected (on open: current) slide's row.
+        let pitch = row_height + ui.spacing().item_spacing.y;
+        let row = (s.browser_selected / cols) as f32;
+        grid = grid
+            .vertical_scroll_offset((row * pitch - (viewport_height - row_height) / 2.).max(0.));
+    }
+    let scroll = grid
         .max_width(browser_width)
-        .max_height((footer_rect.top() - ui.cursor().top() - 8.).max(0.))
+        .max_height(viewport_height)
         .auto_shrink([false, false])
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
         .show_viewport(ui, |ui, viewport| {
@@ -2404,7 +2532,20 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
             ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 for row in first..last {
-                    ui.horizontal(|ui| {
+                    // Place every row at its exact pitch, matching the scroll height,
+                    // so thumbnails do not jump as rows enter and leave the viewport.
+                    let top = ui.max_rect().top() + (row - first) as f32 * pitch;
+                    let row_rect = Rect::from_min_size(
+                        Pos2::new(ui.max_rect().left(), top),
+                        Vec2::new(ui.max_rect().width(), row_height),
+                    );
+                    let mut row_ui = ui.new_child(
+                        egui::UiBuilder::new()
+                            .max_rect(row_rect)
+                            .layout(egui::Layout::left_to_right(egui::Align::Min)),
+                    );
+                    let ui = &mut row_ui;
+                    {
                         for col in 0..cols {
                             let page = row * cols + col;
                             if page >= s.count() {
@@ -2417,6 +2558,19 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
                                     Sense::click(),
                                 );
                                 native.browser_image(ui, s, page, rect);
+                                let response =
+                                    response.on_hover_cursor(egui::CursorIcon::PointingHand);
+                                if response.hovered()
+                                    && s.browser_selected != page
+                                    && s.requested != page
+                                {
+                                    ui.painter().rect_stroke(
+                                        rect,
+                                        4.,
+                                        ui.visuals().widgets.hovered.fg_stroke,
+                                        egui::StrokeKind::Inside,
+                                    );
+                                }
                                 if s.browser_selected == page || s.requested == page {
                                     ui.painter().rect_stroke(
                                         rect,
@@ -2441,18 +2595,23 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
                                         s.actions.push(Action::Go(page));
                                     }
                                 }
-                                ui.label(format!(
-                                    "{}{}",
-                                    page + 1,
+                                ui.horizontal(|ui| {
+                                    ui.strong((page + 1).to_string());
                                     if s.requested == page {
-                                        tr(&locale, " · CURRENT")
-                                    } else {
-                                        ""
+                                        ui.colored_label(
+                                            ui.visuals().hyperlink_color,
+                                            egui::RichText::new(tr(&locale, "CURRENT")).small(),
+                                        );
+                                    } else if s.browser_selected == page {
+                                        ui.colored_label(
+                                            Color32::GOLD,
+                                            egui::RichText::new(tr(&locale, "SELECTED")).small(),
+                                        );
                                     }
-                                ));
+                                });
                             });
                         }
-                    });
+                    }
                 }
             });
             offset
@@ -2460,19 +2619,48 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
     paint_browser_scrollbar(ui, scroll.inner_rect, scroll.content_size.y, scroll.inner);
     ui.scope_builder(egui::UiBuilder::new().max_rect(footer_rect), |ui| {
         ui.separator();
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui
-                .add(egui::Button::new(tr(&locale, "Close")).min_size(Vec2::new(100., 32.)))
-                .clicked()
-            {
-                s.actions.push(Action::CloseBrowser);
+        ui.horizontal(|ui| {
+            if s.count() > 0 {
+                ui.label(format!(
+                    "{} {} · {} {}",
+                    tr(&locale, "Selected"),
+                    s.browser_selected + 1,
+                    tr(&locale, "Current"),
+                    s.requested + 1,
+                ));
             }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let accent = ui.visuals().selection.bg_fill;
+                let text = ui.visuals().selection.stroke.color;
+                if ui
+                    .add_enabled(
+                        s.count() > 0,
+                        egui::Button::new(
+                            egui::RichText::new(tr(&locale, "Show selected"))
+                                .strong()
+                                .color(text),
+                        )
+                        .fill(accent)
+                        .min_size(Vec2::new(140., 32.)),
+                    )
+                    .clicked()
+                {
+                    s.actions.push(Action::Go(s.browser_selected));
+                }
+                if ui
+                    .add(egui::Button::new(tr(&locale, "Close")).min_size(Vec2::new(100., 32.)))
+                    .clicked()
+                {
+                    s.actions.push(Action::CloseBrowser);
+                }
+            });
         });
     });
     if let Some((_, page)) = s.browser_preview {
         // Keep preview requests in the browser's bounded asynchronous loading path.
         s.visible_thumbs.insert(page);
         let mut open = true;
+        let mut show_preview = true;
         let screen = ui.ctx().content_rect().size();
         egui::Window::new(format!(
             "{} · {} / {}",
@@ -2482,18 +2670,29 @@ pub fn browser(ui: &mut Ui, s: &mut Studio, native: &mut UiState) {
         ))
         .id(egui::Id::new("slide-preview"))
         .open(&mut open)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ui.ctx().content_rect().center())
         .collapsible(false)
         .resizable(true)
         .default_size(Vec2::new(800., 500.).min(screen * 0.8))
         .min_size(Vec2::new(240., 180.))
         .max_size((screen - Vec2::splat(32.)).max(Vec2::splat(1.)))
         .show(ui.ctx(), |ui| {
-            ui.label(tr(&locale, "Preview only — presentation unchanged"));
+            ui.horizontal(|ui| {
+                ui.label(tr(&locale, "Preview only — presentation unchanged"));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(tr(&locale, "Show this slide")).clicked() {
+                        s.browser_selected = page;
+                        s.actions.push(Action::Go(page));
+                        show_preview = false;
+                    }
+                });
+            });
             let (rect, _) =
                 ui.allocate_exact_size(ui.available_size().max(Vec2::splat(1.)), Sense::hover());
             native.browser_image(ui, s, page, rect);
         });
-        if !open {
+        if !open || !show_preview {
             s.browser_preview = None;
         }
     }
@@ -2506,6 +2705,7 @@ fn appearance_preferences(ui: &mut Ui, s: &mut Studio) {
         let mut changed = false;
         egui::Grid::new("preferences-appearance-grid")
             .num_columns(2)
+            .min_col_width(PREFERENCE_LABEL_WIDTH)
             .spacing(Vec2::new(12., 8.))
             .show(ui, |ui| {
                 ui.label(tr(&locale, "Theme"));
@@ -2592,7 +2792,26 @@ fn appearance_preferences(ui: &mut Ui, s: &mut Studio) {
                         }
                     });
                 ui.end_row();
+                for (label, color) in [
+                    (
+                        "Page background",
+                        &mut s.settings.slide_colors.page_background,
+                    ),
+                    (
+                        "Fit padding color",
+                        &mut s.settings.slide_colors.fit_padding,
+                    ),
+                ] {
+                    ui.label(tr(&locale, label));
+                    changed |= ui.color_edit_button_srgb(color).changed();
+                    ui.end_row();
+                }
             });
+        ui.small(tr(
+            &locale,
+            "Page background fills transparency; fit padding fills space around the slide.",
+        ));
+        ui.separator();
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
@@ -2637,26 +2856,6 @@ fn appearance_preferences(ui: &mut Ui, s: &mut Studio) {
                     }
                 });
         }
-        ui.separator();
-        for (label, color) in [
-            (
-                "Page background",
-                &mut s.settings.slide_colors.page_background,
-            ),
-            (
-                "Fit padding color",
-                &mut s.settings.slide_colors.fit_padding,
-            ),
-        ] {
-            ui.horizontal(|ui| {
-                ui.label(tr(&locale, label));
-                changed |= ui.color_edit_button_srgb(color).changed();
-            });
-        }
-        ui.small(tr(
-            &locale,
-            "Page background fills transparency; fit padding fills space around the slide.",
-        ));
         if changed {
             s.new_output = true;
             s.save_preferences();
@@ -2683,16 +2882,14 @@ enum PreferencesTab {
     Storage,
 }
 
+/// Minimum width of the label column in Preferences grids, so rows line up.
+const PREFERENCE_LABEL_WIDTH: f32 = 150.;
+
 fn general_preferences(ui: &mut Ui, s: &mut Studio) {
     let locale = ui.ctx().clone();
     appearance_preferences(ui, s);
     ui.add_space(8.);
     layout_section(ui, tr(&locale, "Blank Slides image"), |ui| {
-        ui.label(if s.settings.blank_picture {
-            tr(&locale, "Custom picture selected")
-        } else {
-            tr(&locale, "Solid black")
-        });
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
@@ -2714,6 +2911,12 @@ fn general_preferences(ui: &mut Ui, s: &mut Studio) {
             }
             if s.blank_busy {
                 ui.spinner();
+            } else {
+                ui.weak(if s.settings.blank_picture {
+                    tr(&locale, "Custom picture selected")
+                } else {
+                    tr(&locale, "Solid black")
+                });
             }
         });
         ui.small(tr(
@@ -2747,6 +2950,8 @@ fn performance_preferences(ui: &mut Ui, s: &mut Studio) {
             &locale,
             "RAM budget per process (presenter + output each use this allowance):",
         ));
+        // Leave room for the value box and unit beside the full-width track.
+        ui.spacing_mut().slider_width = (ui.available_width() - 120.).max(120.);
         if ui
             .add(egui::Slider::new(&mut s.settings.buffer_mib, 64..=16384).text("MiB"))
             .changed()
@@ -2759,22 +2964,26 @@ fn performance_preferences(ui: &mut Ui, s: &mut Studio) {
         ));
         ui.separator();
         let mut changed = false;
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr(&locale, "Maximum total size (MiB)"));
-            changed |= ui
-                .add(
-                    egui::DragValue::new(&mut s.settings.disk_cache.max_mib)
-                        .range(64..=1048576)
-                        .speed(64),
-                )
-                .changed();
-        });
-        ui.horizontal_wrapped(|ui| {
-            ui.label(tr(&locale, "Expire after (days since rendering)"));
-            changed |= ui
-                .add(egui::DragValue::new(&mut s.settings.disk_cache.max_days).range(1..=3650))
-                .changed();
-        });
+        egui::Grid::new("preferences-cache-grid")
+            .num_columns(2)
+            .min_col_width(PREFERENCE_LABEL_WIDTH)
+            .spacing(Vec2::new(12., 8.))
+            .show(ui, |ui| {
+                ui.label(tr(&locale, "Maximum total size (MiB)"));
+                changed |= ui
+                    .add(
+                        egui::DragValue::new(&mut s.settings.disk_cache.max_mib)
+                            .range(64..=1048576)
+                            .speed(64),
+                    )
+                    .changed();
+                ui.end_row();
+                ui.label(tr(&locale, "Expire after (days since rendering)"));
+                changed |= ui
+                    .add(egui::DragValue::new(&mut s.settings.disk_cache.max_days).range(1..=3650))
+                    .changed();
+                ui.end_row();
+            });
         if changed {
             s.remember_cache_policy();
         }
@@ -2816,13 +3025,117 @@ fn storage_preferences(ui: &mut Ui, s: &Studio) {
             "This is the running portable executable. Use its containing folder to find or remove the application.",
         ));
         ui.separator();
-        ui.label(format!(
-            "{}: {}",
-            tr(&locale, "Processed slides"),
-            s.cache_path.display()
-        ));
-        ui.label(format!("Configuration: {}", s.settings_path.display()));
+        egui::Grid::new("preferences-storage-grid")
+            .num_columns(2)
+            .min_col_width(PREFERENCE_LABEL_WIDTH)
+            .spacing(Vec2::new(12., 8.))
+            .show(ui, |ui| {
+                for (label, path) in [
+                    (tr(&locale, "Processed slides"), &s.cache_path),
+                    (tr(&locale, "Configuration"), &s.settings_path),
+                ] {
+                    ui.label(label);
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(path.display().to_string()).monospace(),
+                        )
+                        .selectable(true)
+                        .wrap(),
+                    );
+                    ui.end_row();
+                }
+            });
     });
+}
+
+/// Version and build identity, with a plain-text copy for bug reports.
+fn about_window(ctx: &egui::Context, open: &mut bool) {
+    use crate::about;
+    let locale = ctx.clone();
+    let mut window_open = true;
+    let mut close_requested = false;
+    let copied_id = egui::Id::new("about-copied");
+    egui::Window::new(tr(&locale, "About Deckstride"))
+        .id(egui::Id::new("about-window"))
+        .open(&mut window_open)
+        .collapsible(false)
+        .resizable(false)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(ctx.content_rect().center())
+        .frame(egui::Frame::window(&ctx.global_style()).inner_margin(16.))
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing = Vec2::new(8., 8.);
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new("Deckstride").size(26.).strong());
+                ui.label(
+                    egui::RichText::new(about::VERSION)
+                        .size(18.)
+                        .color(ui.visuals().hyperlink_color),
+                );
+            });
+            ui.label(tr(&locale, "Native PDF and picture-folder presenter"));
+            ui.horizontal_wrapped(|ui| {
+                ui.weak(tr(&locale, "Created by"));
+                ui.strong(about::AUTHOR);
+                ui.weak(tr(&locale, "with"));
+                ui.strong(about::CONTRIBUTORS);
+            });
+            ui.separator();
+            let unknown = tr(&locale, "unknown");
+            egui::Grid::new("about-grid")
+                .num_columns(2)
+                .spacing(Vec2::new(16., 6.))
+                .show(ui, |ui| {
+                    for (label, value) in [
+                        (
+                            tr(&locale, "Commit"),
+                            about::commit().unwrap_or(unknown).to_owned(),
+                        ),
+                        (
+                            tr(&locale, "Build"),
+                            format!("{} ({})", about::TARGET, about::PROFILE),
+                        ),
+                        (tr(&locale, "Running on"), about::platform()),
+                        (tr(&locale, "License"), about::LICENSE.to_owned()),
+                        (tr(&locale, "Source"), about::REPOSITORY.to_owned()),
+                    ] {
+                        ui.weak(label);
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(value).monospace())
+                                .selectable(true),
+                        );
+                        ui.end_row();
+                    }
+                });
+            ui.horizontal_wrapped(|ui| {
+                ui.small(tr(&locale, "Bundled dependency and font notices:"));
+                // Monospace keeps the double hyphen from rendering as a dash.
+                ui.label(
+                    egui::RichText::new("deckstride --licenses")
+                        .monospace()
+                        .size(12.),
+                );
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if ui.button(tr(&locale, "Copy build info")).clicked() {
+                    ui.ctx().copy_text(about::summary());
+                    ui.ctx().data_mut(|data| data.insert_temp(copied_id, true));
+                }
+                if ui.ctx().data(|data| data.get_temp::<bool>(copied_id)) == Some(true) {
+                    ui.weak(tr(&locale, "Copied"));
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    close_requested = ui
+                        .add(egui::Button::new(tr(&locale, "Close")).min_size(Vec2::new(100., 32.)))
+                        .clicked();
+                });
+            });
+        });
+    *open = window_open && !close_requested;
+    if !*open {
+        ctx.data_mut(|data| data.remove::<bool>(copied_id));
+    }
 }
 
 fn preferences_window(ctx: &egui::Context, s: &mut Studio, open: &mut bool) {
@@ -2835,7 +3148,9 @@ fn preferences_window(ctx: &egui::Context, s: &mut Studio, open: &mut bool) {
         .open(&mut window_open)
         .collapsible(false)
         .resizable(true)
-        .default_size(Vec2::new(620., 760.).min(screen - Vec2::splat(32.)))
+        // Tall enough for the longest tab; the body scrolls on smaller screens or
+        // with the Windows-only section.
+        .default_size(Vec2::new(620., 540.).min(screen - Vec2::splat(32.)))
         .min_size(Vec2::new(360., 320.))
         .max_size((screen - Vec2::splat(24.)).max(Vec2::splat(1.)))
         .show(ctx, |ui| {
@@ -2878,7 +3193,47 @@ fn preferences_window(ctx: &egui::Context, s: &mut Studio, open: &mut bool) {
     *open = window_open && !close_requested;
 }
 
-fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool) {
+/// Menu → Open recent: previously opened PDFs and picture folders, newest first.
+/// Entries are not checked on disk here; a missing file fails like any other open
+/// and the current document stays loaded.
+fn recent_documents_menu(ui: &mut Ui, s: &mut Studio) {
+    let locale = ui.ctx().clone();
+    ui.add_enabled_ui(!s.settings.recent_documents.is_empty(), |ui| {
+        ui.menu_button(tr(&locale, "Open recent"), |ui| {
+            ui.set_min_width(280.);
+            let current = s.deck.as_ref().map(|deck| deck.path.clone());
+            let mut open = None;
+            for path in &s.settings.recent_documents {
+                let name = path.file_name().map_or_else(
+                    || path.display().to_string(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                let is_current = current
+                    .as_deref()
+                    .and_then(|deck| std::path::absolute(deck).ok())
+                    .is_some_and(|deck| deck == *path);
+                if ui
+                    .selectable_label(is_current, name)
+                    .on_hover_text(path.display().to_string())
+                    .clicked()
+                {
+                    open = Some(path.clone());
+                }
+            }
+            ui.separator();
+            if ui.button(tr(&locale, "Clear recent")).clicked() {
+                s.settings.recent_documents.clear();
+                s.save_preferences();
+                ui.close();
+            }
+            if let Some(path) = open {
+                s.actions.push(Action::Open(path));
+            }
+        });
+    });
+}
+
+fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool, about_open: &mut bool) {
     let locale = ui.ctx().clone();
     ui.set_min_width(260.);
     let actions_before = s.actions.len();
@@ -2895,6 +3250,7 @@ fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool) {
             Action::Pick(true),
             &mut s.actions,
         );
+        recent_documents_menu(ui, s);
     });
     if s.dialog_busy {
         ui.label(tr(&locale, "File chooser already open"));
@@ -2912,6 +3268,15 @@ fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool) {
                 Action::PickNotes,
                 &mut s.actions,
             );
+            // Otherwise only reachable by double-clicking the notes pane.
+            ui.add_enabled_ui(s.count() > 0, |ui| {
+                button(
+                    ui,
+                    tr(&locale, "Edit notes…"),
+                    Action::EditNotes,
+                    &mut s.actions,
+                );
+            });
         },
     );
     ui.separator();
@@ -2959,27 +3324,17 @@ fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool) {
         s.enable_zoom(enabled);
     }
     if ui
-        .checkbox(
-            &mut s.settings.zoom_keep_fitted_area,
-            tr(&locale, "Keep fitted page area when zooming"),
+        .add_enabled(
+            s.settings.zoom_enabled,
+            egui::Checkbox::new(
+                &mut s.settings.zoom_keep_fitted_area,
+                tr(&locale, "Keep fitted page area when zooming"),
+            ),
         )
         .changed()
     {
         s.set_zoom(s.zoom.view);
         s.save_preferences();
-    }
-    if ui
-        .checkbox(
-            &mut s.settings.auto_show,
-            tr(&locale, "Show slides automatically when opening a document"),
-        )
-        .changed()
-    {
-        s.save_preferences();
-    }
-    if ui.button(tr(&locale, "Preferences…")).clicked() {
-        *preferences_open = true;
-        ui.close();
     }
     if s.settings.zoom_enabled {
         ui.menu_button(tr(&locale, "Page zoom"), |ui| {
@@ -3003,6 +3358,24 @@ fn menu(ui: &mut Ui, s: &mut Studio, preferences_open: &mut bool) {
             ));
         });
     }
+    if ui
+        .checkbox(
+            &mut s.settings.auto_show,
+            tr(&locale, "Show slides automatically when opening a document"),
+        )
+        .changed()
+    {
+        s.save_preferences();
+    }
+    ui.separator();
+    if ui.button(tr(&locale, "Preferences…")).clicked() {
+        *preferences_open = true;
+        ui.close();
+    }
+    if ui.button(tr(&locale, "About Deckstride…")).clicked() {
+        *about_open = true;
+        ui.close();
+    }
     ui.separator();
     button(ui, tr(&locale, "Quit"), Action::Exit, &mut s.actions);
     if s.actions.len() != actions_before {
@@ -3025,24 +3398,31 @@ pub fn output_display_recovery(
             egui::Sense::click(),
         )
         .context_menu(|ui| {
-            if ui.button("Swap Presenter and Slides screens…").clicked() {
+            if ui
+                .button(tr(ui.ctx(), "Swap Presenter and Slides screens…"))
+                .clicked()
+            {
                 action = Some(DisplayAction::Swap);
                 ui.close();
             }
         });
     }
     if trial {
-        egui::Window::new("Keep these display settings?")
+        let locale = ui.ctx().clone();
+        egui::Window::new(tr(&locale, "Keep these display settings?"))
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
             .collapsible(false)
             .resizable(false)
             .show(ui.ctx(), |ui| {
-                ui.label("Automatically reverts after 15 seconds. Escape to revert.");
+                ui.label(tr(
+                    &locale,
+                    "Automatically reverts after 15 seconds. Escape to revert.",
+                ));
                 ui.horizontal(|ui| {
-                    if ui.button("Keep changes").clicked() {
+                    if ui.button(tr(&locale, "Keep changes")).clicked() {
                         action = Some(DisplayAction::Keep);
                     }
-                    if ui.button("Revert now").clicked() {
+                    if ui.button(tr(&locale, "Revert now")).clicked() {
                         action = Some(DisplayAction::Revert);
                     }
                 });
@@ -3189,5 +3569,30 @@ fn single_slide(
             }
             slide_tools(ui, s, screen, dimensions);
         }
+    }
+}
+
+#[cfg(test)]
+mod layout_preset_tests {
+    use super::*;
+
+    #[test]
+    fn presets_are_distinct_defaults_and_match_only_when_unchanged() {
+        let presets = layout_presets();
+        assert_eq!(presets[0].1, Layout::default(), "Balanced is the default");
+        for (i, (name, a)) in presets.iter().enumerate() {
+            for (other, b) in presets.iter().skip(i + 1) {
+                assert_ne!(a, b, "{name} and {other} must differ");
+            }
+        }
+        // Applying a preset twice gives the same layout; any edit clears the match.
+        let (_, mut notes_first) = presets[2].clone();
+        assert_eq!(notes_first, layout_presets()[2].1);
+        notes_first.notes.size += 1.;
+        assert!(
+            layout_presets()
+                .iter()
+                .all(|(_, preset)| *preset != notes_first)
+        );
     }
 }

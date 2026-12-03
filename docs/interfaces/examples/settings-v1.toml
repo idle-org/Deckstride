@@ -1,6 +1,8 @@
 version = 1
 # Optional slide-first view on an operator-owned route (0.1.89+).
 single_screens = ["Primary#1"]
+# Newest first; written when a document opens (0.5.0+).
+recent_documents = ["/home/user/Talks/Quarterly review.pdf", "/home/user/Talks/Photos"]
 auto_show = true
 autoplay_enabled = false
 autoplay_seconds = 5.0

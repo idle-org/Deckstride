@@ -2,6 +2,99 @@
 
 ## Unreleased
 
+### 0.7.0
+
+- All slides, second pass:
+  - Opens scrolled to the current slide instead of always at slide 1.
+  - The "Change on click" checkbox and the link-coloured "Safe/Live browsing" label
+    become a two-way **Click selects** / **Click shows live** switch, with the live
+    choice highlighted as a warning.
+  - **Show selected** moves to the footer beside **Close**, with the selected and
+    current slide numbers; the separate status line above the grid is removed.
+  - The slide preview opens centred and has a **Show this slide** button.
+
+### 0.6.0
+
+- **Left and Right always change slides** on the live presentation, from every window,
+  menu and dialog, so nothing on the operator side can interrupt the show:
+  - They now also work while the notes editor, notes import, file chooser, quit
+    confirmation or startup single-screen question is open, and during a display
+    trial (other jumps still wait for Keep or Revert).
+  - Focused sliders and other controls no longer also react to them.
+  - A focused Slides window forwards previous/next to the Presenter through the new
+    optional `request_navigate` acknowledgement field (see the process protocol)
+    instead of ignoring them.
+  - The only exception is a focused text field before the presentation has started,
+    where they move the cursor; once started, they change slides even while typing.
+  - Page Up/Down and Space keep their previous rules.
+
+### 0.5.2
+
+- Credit Maximilien Rigaut and the Thirsty Boyz (Codex & Claude) in the About window.
+
+### 0.5.1
+
+- Translate the display-recovery controls shown on Slides windows (the startup
+  **Swap Presenter and Slides screens…** item and the **Keep these display
+  settings?** prompt). The output process now reads the built-in interface language
+  once at startup on a background thread and applies it when each window first
+  draws; there is no per-frame or protocol cost. Until it is read, and if settings
+  are unreadable, these controls stay in English. Language changes reach them after
+  a restart, and language packs are not loaded by the output process.
+
+### 0.5.0
+
+- Add **Menu → Open recent** with the last 10 successfully opened PDFs and picture
+  folders (newest first, full path on hover) and **Clear recent**. They are stored
+  in the new optional `recent_documents` settings field (see
+  [settings](interfaces/settings.md)); existing settings files load unchanged.
+- Reorganize the Menu into documents, Autoplay, quick settings,
+  Preferences/About and Quit. Preferences and About no longer sit between the quick
+  settings, and **Page zoom** follows the zoom checkboxes it belongs to.
+- Add **Menu → Edit notes…**; notes editing was only reachable by double-clicking
+  the notes pane.
+- Fix the Menu being cut off around 400 pixels: **Quit** and, with zoom enabled,
+  more items were hidden below a scroll even on tall screens. The menu now uses the
+  free screen height and only scrolls when it does not fit.
+- Disable **Keep fitted page area when zooming** while page zoom is off, and translate
+  the right-click **Revert display change** item.
+
+### 0.4.0
+
+- Add **Menu → About Deckstride…**: the version, source commit, build target and
+  profile, running system, license and source repository, with **Copy build info**
+  for bug reports. `deckstride --version` (or `-V`) prints the same plain-text
+  summary instead of the help text. The build script records the target, profile
+  and abbreviated Git commit; builds without Git show the commit as unknown.
+
+### 0.3.0
+
+- Improve the presenter menus after reviewing every window in headless screenshots:
+  - Hints, status lines, the menu's "Quick settings" heading and display resolutions
+    use a readable 12.5-point small text instead of egui's 9-point default.
+  - The Layout window opens on the right, beside the current slide it edits. Its
+    checkboxes form an aligned column, sliders show whole numbers with units (`%`,
+    `px`) and explain themselves on hover, and the active preset is highlighted.
+    Presets now always start from the default layout, so **Notes first** no longer
+    keeps unrelated earlier edits.
+  - The header groups its buttons (menu, screen setup, presenting aids, timer,
+    output visibility) with separators.
+  - Header timers stay beside the buttons whenever both fit, measured in the current
+    language, instead of moving to a second row on any screen narrower than 1400
+    pixels. A 1280-pixel presenter screen gains about 44 pixels for slides and notes,
+    and the buttons only reserve a second row when they actually wrap.
+  - The slide browser has a window margin, a selector no wider than it needs, and
+    clearer slide labels: a bold number with a coloured **CURRENT** or **SELECTED**
+    tag, plus a hover outline and pointer. Rows are now placed at a fixed pitch, which
+    removes a jump of about 30 pixels whenever a row scrolled out of view.
+  - Preferences opens at 540 instead of 760 pixels tall, fitting its longest tab
+    without an empty area (the body still scrolls on small screens). Theme, language
+    and the slide colours line up in one column, followed by pack import; the Blank
+    Slides status sits beside its buttons; the RAM budget slider spans the window;
+    and the storage paths are aligned, selectable and fully translated.
+  - The Displays window keeps fullscreen choices and **Swap groups** on one row and
+    ends with a highlighted **Apply changes** button.
+
 ### 0.2.3
 
 - Declare the minimum supported Rust version (`rust-version = "1.93"`, the toolchain

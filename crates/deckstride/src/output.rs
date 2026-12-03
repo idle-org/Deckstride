@@ -80,6 +80,10 @@ pub struct Ack {
     /// Explicit operator blanking, separate from diagnostic status messages.
     #[serde(default)]
     pub request_blank: bool,
+    /// Previous (-1) or next (+1) slide requested from an output window's keyboard;
+    /// 0 when none. Only the sign is used.
+    #[serde(default)]
+    pub request_navigate: i32,
     #[serde(default)]
     pub request_quit: bool,
     #[serde(default)]

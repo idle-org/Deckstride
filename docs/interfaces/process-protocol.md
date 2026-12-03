@@ -244,3 +244,13 @@ connected output requests the shared operator-only quit dialog; it does not blan
 or stop the output. No confirmation text or notes are sent to the audience host.
 Only a confirmed presenter-side quit triggers existing shutdown. Escape retains
 priority for display-trial rollback; an orphan output can still close directly.
+
+## Output keyboard navigation — 0.6.0
+
+ACK adds optional integer `request_navigate` (default 0). A connected output window
+sends -1 for Left, Page Up or Shift+Space and +1 for Right, Page Down or Space; only
+the sign is used, and 0 means no request. The presenter applies it as one
+previous/next step on the live show, exactly like the same key in the Presenter
+(including during display trials). Key repeats are not forwarded, so holding a key on
+an output window steps once. Orphan outputs send nothing. No presenter content is
+returned to the output beyond the ordinary next state.

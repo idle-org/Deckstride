@@ -39,6 +39,34 @@ fn navigation_direction(key: &Key, modifiers: egui::Modifiers) -> Option<i32> {
         _ => None,
     }
 }
+/// Left and Right are reserved for the live show.
+fn is_slide_arrow(key: &Key) -> bool {
+    matches!(key, Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight))
+}
+/// Whether a key press in an operator window changes slides instead of reaching egui.
+/// Left/Right always do, from every window, menu and dialog; the only exception is a
+/// focused text field before the presentation has started, which keeps them for its
+/// cursor. Other navigation keys (Space, Page Up/Down) still yield to dialogs, the
+/// notes editor and display trials.
+fn navigation_owns_key(
+    key: &Key,
+    modifiers: egui::Modifiers,
+    s: &Studio,
+    text_focused: bool,
+) -> bool {
+    if navigation_direction(key, modifiers).is_none() {
+        return false;
+    }
+    if is_slide_arrow(key) {
+        return s.presentation_started || !text_focused;
+    }
+    !s.quit_confirmation
+        && !s.startup_single_offer()
+        && s.notes_editor.is_none()
+        && s.notes_import.is_none()
+        && !s.dialog_busy
+        && s.route_trial.is_none()
+}
 // Bound zero-delay animation requests; idle windows have no repaint deadline.
 fn repaint_deadline(now: Instant, delay: Duration) -> Option<Instant> {
     (delay != Duration::MAX)
@@ -421,6 +449,12 @@ impl NativeWindow {
                 self.applied_language = Some(s.settings.language);
                 self.applied_language_pack = Some(s.settings.language_pack.clone());
             }
+        } else if self.applied_language.is_none()
+            && let Some(language) = OUTPUT_LANGUAGE.get()
+        {
+            // Output host: apply the language read once at startup, then never again.
+            crate::localization::apply_selected(&self.ctx, language, None);
+            self.applied_language = Some(*language);
         }
         let input = self.input.take_egui_input(&self.window);
         let role = self.role;
@@ -1013,7 +1047,14 @@ impl App {
         }
         Ok(())
     }
-    fn key(&mut self, role: Role, key: Key, consumed: bool, modifiers: egui::Modifiers) {
+    fn key(
+        &mut self,
+        role: Role,
+        key: Key,
+        consumed: bool,
+        text_focused: bool,
+        modifiers: egui::Modifiers,
+    ) {
         let escape = matches!(key, Key::Named(NamedKey::Escape)) && modifiers.is_none();
         let quit = escape
             || (matches!(&key, Key::Character(c) if c.eq_ignore_ascii_case("q"))
@@ -1021,6 +1062,18 @@ impl App {
                 && !modifiers.alt
                 && !modifiers.shift);
         if role == Role::Presentation {
+            // Slides windows forward previous/next to the presenter, so a focused
+            // audience window never stops the show from advancing.
+            if let Some(delta) = navigation_direction(&key, modifiers)
+                && let Some(h) = &self.host
+                && h.parent_connected
+            {
+                let _ = h.acks.try_send(Ack {
+                    request_navigate: delta,
+                    ..Default::default()
+                });
+                return;
+            }
             if escape
                 && let Some(host) = &self.host
                 && host.state.route_trial.is_some()
@@ -1060,6 +1113,15 @@ impl App {
             }
             return;
         }
+        if let Some(delta) = navigation_direction(&key, modifiers)
+            && self
+                .studio
+                .as_ref()
+                .is_some_and(|s| navigation_owns_key(&key, modifiers, s, text_focused))
+        {
+            self.navigate(delta);
+            return;
+        }
         let Some(s) = &mut self.studio else {
             return;
         };
@@ -1090,18 +1152,9 @@ impl App {
         if modifiers.ctrl || modifiers.alt || modifiers.command {
             return;
         }
-        // Keep the live show responsive while an operator is using All slides or
-        // has a presenter menu open. Text editors and modified shortcuts above
-        // retain priority; focused controls may still consume all other keys.
-        if let Some(delta) = navigation_direction(&key, modifiers) {
-            s.execute(Action::Navigate {
-                delta,
-                repeated: false,
-            });
-            self.redraw();
-            return;
-        }
-        if consumed {
+        // Previous/next keys that navigate were handled before `key`; the rest
+        // (for example Space in a dialog) belong to the focused control.
+        if consumed || navigation_direction(&key, modifiers).is_some() {
             return;
         }
         match key {
@@ -1150,6 +1203,16 @@ impl App {
             _ => {}
         }
         self.redraw();
+    }
+    /// One previous/next step on the live show.
+    fn navigate(&mut self, delta: i32) {
+        if let Some(s) = &mut self.studio {
+            s.execute(Action::Navigate {
+                delta,
+                repeated: false,
+            });
+            self.redraw();
+        }
     }
     fn stop_navigation(&mut self) {
         self.navigation_hold = None;
@@ -1319,6 +1382,12 @@ impl App {
                         s.status = ack.status;
                         s.output_buffered = 0;
                         s.new_output = true;
+                    }
+                    if ack.request_navigate != 0 {
+                        s.execute(Action::Navigate {
+                            delta: ack.request_navigate.signum(),
+                            repeated: false,
+                        });
                     }
                     if ack.request_blank {
                         s.presentation_action();
@@ -1680,16 +1749,13 @@ impl ApplicationHandler for App {
         }
         // Navigation belongs to the bounded native hold controller, not also to
         // egui's focused button activation or the OS repeat stream.
+        let text_focused = self.windows[index].ctx.text_edit_focused();
+        let modifiers = self.windows[index].input.egui_input().modifiers;
         let navigation_event = role != Role::Presentation
-            && self.studio.as_ref().is_some_and(|s| {
-                !s.quit_confirmation
-                    && !s.startup_single_offer()
-                    && s.notes_editor.is_none()
-                    && s.notes_import.is_none()
-                    && !s.dialog_busy
-                    && s.route_trial.is_none()
-            })
-            && matches!(&event, WindowEvent::KeyboardInput { event, .. } if navigation_direction(&event.logical_key, self.windows[index].input.egui_input().modifiers).is_some());
+            && matches!(&event, WindowEvent::KeyboardInput { event, .. }
+            if self.studio.as_ref().is_some_and(|s| {
+                navigation_owns_key(&event.logical_key, modifiers, s, text_focused)
+            }));
         let repaint = if navigation_event {
             false
         } else {
@@ -1780,14 +1846,10 @@ impl ApplicationHandler for App {
                         self.swap_hold = Some((id, Instant::now()));
                     }
                     let direction = navigation_direction(&event.logical_key, modifiers);
+                    let text_focused = native.ctx.text_edit_focused();
                     let allowed = role != Role::Presentation
                         && self.studio.as_ref().is_some_and(|s| {
-                            !s.quit_confirmation
-                                && !s.startup_single_offer()
-                                && s.notes_editor.is_none()
-                                && s.notes_import.is_none()
-                                && !s.dialog_busy
-                                && s.route_trial.is_none()
+                            navigation_owns_key(&event.logical_key, modifiers, s, text_focused)
                         });
                     if allowed && let Some(direction) = direction {
                         self.navigation_hold = Some((
@@ -1796,7 +1858,7 @@ impl ApplicationHandler for App {
                             crate::navigation::Hold::new(direction, Instant::now()),
                         ));
                     }
-                    self.key(role, event.logical_key, consumed, modifiers);
+                    self.key(role, event.logical_key, consumed, text_focused, modifiers);
                 }
             }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
@@ -2018,7 +2080,22 @@ pub fn run(options: crate::poc::Options, path: Option<std::path::PathBuf>) -> Re
     }
     Ok(())
 }
+/// Interface language of the output host, read once at its startup.
+static OUTPUT_LANGUAGE: std::sync::OnceLock<crate::localization::Language> =
+    std::sync::OnceLock::new();
+
 pub fn run_output() -> Result<(), Failure> {
+    // Output windows only show a few display-recovery controls. Read the operator's
+    // built-in language once, off the event loop; until it arrives (or if settings
+    // are unreadable) they stay in English. Later changes apply after a restart, and
+    // language packs are not loaded here.
+    std::thread::spawn(|| {
+        let language = crate::settings::paths()
+            .and_then(|(path, _)| crate::settings::read(&path))
+            .map(|settings| settings.language)
+            .unwrap_or_default();
+        let _ = OUTPUT_LANGUAGE.set(language);
+    });
     let (tx, commands) = mpsc::sync_channel(4);
     std::thread::spawn(move || {
         let mut stdin = std::io::stdin().lock();
@@ -2228,6 +2305,101 @@ mod buffer_tests {
     }
 
     #[test]
+    fn slide_arrows_always_navigate_except_typing_before_the_show_starts() {
+        let now = Instant::now();
+        let mut studio = Studio::new(true, None);
+        studio.deck = Some(crate::document::DeckInfo {
+            path: "test.pdf".into(),
+            key: "test".into(),
+            title: "Test".into(),
+            names: (1..=6).map(|i| i.to_string()).collect(),
+            notes: vec![],
+            warnings: vec![],
+            source_id: String::new(),
+        });
+        let mut app = App {
+            studio: Some(studio),
+            host: None,
+            output: None,
+            lease: None,
+            windows: vec![],
+            handles: vec![],
+            next_poll: now,
+            next_clock: now,
+            next_monitors: now,
+            x11: false,
+            error: None,
+            smoke: false,
+            smoke_stage: 0,
+            started: now,
+            windowed: true,
+            override_presenter: None,
+            override_output: None,
+            navigation_hold: None,
+            swap_hold: None,
+            #[cfg(target_os = "windows")]
+            presenter_focus: None,
+        };
+        let right = || Key::Named(NamedKey::ArrowRight);
+        let page = |app: &App| app.studio.as_ref().unwrap().requested;
+        // Before the show starts, a focused text field keeps the arrows.
+        app.key(Role::Presenter, right(), true, true, egui::Modifiers::NONE);
+        assert_eq!(page(&app), 0);
+        // Elsewhere they navigate, which starts the show.
+        app.key(Role::Browser, right(), true, false, egui::Modifiers::NONE);
+        assert_eq!(page(&app), 1);
+        assert!(app.studio.as_ref().unwrap().presentation_started);
+        // Once started, they navigate even while typing.
+        app.key(Role::Presenter, right(), true, true, egui::Modifiers::NONE);
+        assert_eq!(page(&app), 2);
+        // Dialogs and editors never hold the arrows back; Space still yields.
+        let s = app.studio.as_mut().unwrap();
+        s.quit_confirmation = true;
+        s.dialog_busy = true;
+        s.notes_editor = Some(crate::studio::NotesEditor {
+            page: 2,
+            text: String::new(),
+            saved_text: String::new(),
+            snapshot: None,
+            busy: false,
+            error: None,
+        });
+        app.key(
+            Role::Presenter,
+            right(),
+            false,
+            false,
+            egui::Modifiers::NONE,
+        );
+        assert_eq!(page(&app), 3);
+        app.key(
+            Role::Presenter,
+            Key::Named(NamedKey::ArrowLeft),
+            true,
+            true,
+            egui::Modifiers::NONE,
+        );
+        assert_eq!(page(&app), 2);
+        app.key(
+            Role::Presenter,
+            Key::Named(NamedKey::Space),
+            false,
+            false,
+            egui::Modifiers::NONE,
+        );
+        assert_eq!(page(&app), 2, "Space still yields to dialogs");
+        // Modified arrows remain shortcuts, not navigation.
+        app.key(
+            Role::Presenter,
+            right(),
+            false,
+            false,
+            egui::Modifiers::CTRL,
+        );
+        assert_eq!(page(&app), 2);
+    }
+
+    #[test]
     fn space_navigation_respects_shift_focus_roles_and_blanking() {
         let now = Instant::now();
         let mut studio = Studio::new(true, None);
@@ -2287,7 +2459,13 @@ mod buffer_tests {
             (Role::Presenter, false, egui::Modifiers::NONE, 1),
             (Role::Presenter, false, egui::Modifiers::NONE, 2),
         ] {
-            app.key(role, Key::Named(NamedKey::Space), consumed, modifiers);
+            app.key(
+                role,
+                Key::Named(NamedKey::Space),
+                consumed,
+                false,
+                modifiers,
+            );
             assert_eq!(app.studio.as_ref().unwrap().requested, expected);
             assert!(app.studio.as_ref().unwrap().blanked);
         }
@@ -2300,12 +2478,13 @@ mod buffer_tests {
             (Key::Character("q".into()), egui::Modifiers::CTRL),
         ] {
             for role in [Role::Presenter, Role::Browser] {
-                app.key(role, key.clone(), true, modifiers);
+                app.key(role, key.clone(), true, false, modifiers);
                 let s = app.studio.as_ref().unwrap();
                 assert!(s.quit_confirmation && !s.close_requested && !s.blanked);
                 app.key(
                     role,
                     Key::Named(NamedKey::Space),
+                    false,
                     false,
                     egui::Modifiers::NONE,
                 );
@@ -2314,6 +2493,7 @@ mod buffer_tests {
                     role,
                     Key::Named(NamedKey::Escape),
                     true,
+                    false,
                     egui::Modifiers::NONE,
                 );
                 assert!(!app.studio.as_ref().unwrap().quit_confirmation);
@@ -2346,15 +2526,27 @@ mod buffer_tests {
             Role::Presentation,
             Key::Named(NamedKey::Escape),
             false,
+            false,
             egui::Modifiers::NONE,
         );
         assert!(!app.host.as_ref().unwrap().state.blanked);
         assert!(!app.host.as_ref().unwrap().close_requested);
         let ack = rx.try_recv().unwrap();
         assert!(ack.request_quit && !ack.request_blank);
+        // A focused Slides window forwards previous/next instead of ignoring it.
+        for (key, delta) in [
+            (Key::Named(NamedKey::ArrowRight), 1),
+            (Key::Named(NamedKey::ArrowLeft), -1),
+        ] {
+            app.key(Role::Presentation, key, false, false, egui::Modifiers::NONE);
+            let ack = rx.try_recv().unwrap();
+            assert_eq!(ack.request_navigate, delta);
+            assert!(!ack.request_quit && !ack.request_blank);
+        }
         app.key(
             Role::Presentation,
             Key::Character("b".into()),
+            false,
             false,
             egui::Modifiers::NONE,
         );
@@ -2363,6 +2555,7 @@ mod buffer_tests {
         app.key(
             Role::Presentation,
             Key::Named(NamedKey::Escape),
+            false,
             false,
             egui::Modifiers::NONE,
         );

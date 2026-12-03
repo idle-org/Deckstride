@@ -269,6 +269,8 @@ The presenter owns a monotonic deadline and restores the prior setup on timeout,
 Revert, Escape or hotplug. Only Keep updates saved preferences; unrelated saves
 cannot persist candidate display values. Since 0.1.51, output visibility is preserved through trials and afterward.
 Navigation is held during trials; explicit blank/show actions remain available.
+Since 0.6.0, Left/Right previous/next are exempt and always reach the live show;
+explicit jumps (All slides, typed numbers) still wait for Keep or Revert.
 
 Startup right-click swap is available from either role until explicit navigation
 or Show presentation. Opening a source alone does not end startup recovery. Pending

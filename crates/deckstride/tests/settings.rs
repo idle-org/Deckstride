@@ -463,3 +463,55 @@ fn preview_calibration_migrates_round_trips_and_validates() {
     assert!(invalid.validate().is_err());
     assert!(settings::write(&path, &invalid).is_err());
 }
+
+#[test]
+fn recent_documents_are_ordered_bounded_validated_and_round_trip() {
+    let mut settings: Settings = toml::from_str("version = 1").unwrap();
+    assert_eq!(settings.recent_documents, [] as [std::path::PathBuf; 0]);
+    let temp = tempfile::tempdir().unwrap();
+    let doc = |i: usize| temp.path().join(format!("deck-{i}.pdf"));
+    for i in 0..12 {
+        settings.remember_document(&doc(i));
+    }
+    // Newest first, bounded.
+    assert_eq!(
+        settings.recent_documents.len(),
+        settings::MAX_RECENT_DOCUMENTS
+    );
+    assert_eq!(settings.recent_documents[0], doc(11));
+    // Reopening moves an entry to the front without duplicating it.
+    settings.remember_document(&doc(5));
+    assert_eq!(settings.recent_documents[0], doc(5));
+    assert_eq!(
+        settings
+            .recent_documents
+            .iter()
+            .filter(|path| **path == doc(5))
+            .count(),
+        1
+    );
+    // Relative paths are stored absolute.
+    settings.remember_document(std::path::Path::new("relative.pdf"));
+    assert!(settings.recent_documents[0].is_absolute());
+    settings.validate().unwrap();
+    let path = temp.path().join("settings.toml");
+    settings::write(&path, &settings).unwrap();
+    assert_eq!(
+        settings::read(&path).unwrap().recent_documents,
+        settings.recent_documents
+    );
+    let example: Settings = toml::from_str(include_str!(
+        "../../../docs/interfaces/examples/settings-v1.toml"
+    ))
+    .unwrap();
+    example.validate().unwrap();
+    assert_eq!(example.recent_documents.len(), 2);
+    let mut invalid = settings.clone();
+    invalid
+        .recent_documents
+        .push(invalid.recent_documents[0].clone());
+    assert!(invalid.validate().is_err());
+    assert!(settings::write(&path, &invalid).is_err());
+    invalid.recent_documents = vec![std::path::PathBuf::new()];
+    assert!(invalid.validate().is_err());
+}

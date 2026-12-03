@@ -291,6 +291,30 @@ pub struct Settings {
     pub language_pack: Option<String>,
     /// Machine-specific preview decision input, measured once by a worker.
     pub preview_calibration: Option<crate::calibration::PreviewCalibration>,
+    /// Successfully opened PDFs and picture folders, newest first.
+    pub recent_documents: Vec<PathBuf>,
+}
+
+/// Documents kept for Menu → Open recent.
+pub const MAX_RECENT_DOCUMENTS: usize = 10;
+
+/// Check the recent-document list: at most [`MAX_RECENT_DOCUMENTS`] distinct UTF-8
+/// paths of 1–4096 bytes. Deckstride writes absolute paths, but a relative one is
+/// accepted (it opens relative to the working directory) so a file stays portable.
+pub fn validate_recent_documents(paths: &[PathBuf]) -> Result<(), String> {
+    let unique: std::collections::HashSet<_> = paths.iter().collect();
+    if paths.len() > MAX_RECENT_DOCUMENTS
+        || unique.len() != paths.len()
+        || paths.iter().any(|path| {
+            path.to_str()
+                .is_none_or(|text| text.is_empty() || text.len() > 4096)
+        })
+    {
+        return Err(format!(
+            "Invalid recent documents: at most {MAX_RECENT_DOCUMENTS} distinct paths of 1–4096 bytes"
+        ));
+    }
+    Ok(())
 }
 /// Choose a per-process decoded-frame budget from available physical RAM.
 /// Prefer 15%, with a soft 512 MiB floor that never exceeds 20% (except the
@@ -345,10 +369,28 @@ impl Default for Settings {
             language: Default::default(),
             language_pack: None,
             preview_calibration: None,
+            recent_documents: Vec::new(),
         }
     }
 }
 impl Settings {
+    /// Move `path` to the front of the recent documents, keeping the list bounded.
+    /// Relative paths are made absolute without touching the disk; paths that are
+    /// not UTF-8 are skipped because the settings file could not store them.
+    pub fn remember_document(&mut self, path: &Path) {
+        let Ok(path) = std::path::absolute(path) else {
+            return;
+        };
+        if path
+            .to_str()
+            .is_none_or(|text| text.is_empty() || text.len() > 4096)
+        {
+            return;
+        }
+        self.recent_documents.retain(|known| *known != path);
+        self.recent_documents.insert(0, path);
+        self.recent_documents.truncate(MAX_RECENT_DOCUMENTS);
+    }
     pub fn validate(&self) -> Result<(), String> {
         if self.version != 1 {
             return Err(format!("Unsupported settings version {}", self.version));
@@ -397,6 +439,7 @@ impl Settings {
             }
         }
         validate_single_screens(&self.single_screens)?;
+        validate_recent_documents(&self.recent_documents)?;
         validate_screen_modes(&self.screen_modes)?;
         self.routes.validate()?;
         self.layout.validate()?;

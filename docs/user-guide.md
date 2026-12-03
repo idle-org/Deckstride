@@ -30,6 +30,9 @@ its installer from the new location so it points to the updated binary.
 **Menu → Preferences… → Storage** shows the full path of the
 currently running executable, so you can find its portable folder when updating or
 removing the application.
+**Menu → About Deckstride…** shows the version, the source commit it was built from,
+the build target and profile, and the running system; **Copy build info** copies
+them as plain text for bug reports. `deckstride --version` prints the same summary.
 
 Physical display routing, sleep prevention and clean-machine compatibility still
 need broader acceptance testing. Rehearse on the displays you plan to use before a
@@ -132,9 +135,14 @@ display changes, this previews the change with Keep/Revert confirmation. While a
 Presenter is connected, closing a Slides window blanks it; close a Presenter or
 choose Menu → Quit to end the application.
 
-Arrow keys and Page Up/Down navigate from the presenter or All slides, including
-while a presenter menu is open. Space moves forward; Shift+Space moves back. Notes
-editors and Ctrl/Alt/Command combinations retain keyboard priority. Type a 1-based slide
+**Left and Right always change slides** on the live presentation, from every window,
+menu and dialog: Presenter, All slides, Preferences, the notes editor, display trials,
+the quit confirmation and Slides windows (which pass them to the Presenter). The only
+exception is a focused text field before the presentation has started (no slide
+change or Show yet), where they move the text cursor. Once it has started, Left/Right
+change slides even while typing. Page Up/Down and Space (Shift+Space backwards) also
+navigate, but yield to dialogs, the notes editor and display trials. Ctrl/Alt/Command
+combinations are never navigation. Type a 1-based slide
 number then Enter to jump; Backspace edits or clears it. Out-of-range numbers
 do not navigate. Output windows accept B for emergency blanking. Escape never blanks a connected
 show; it requests quit confirmation, reverts a display trial, or closes an orphaned output.
@@ -170,6 +178,15 @@ Each Presenter screen has its own Layout controls and saved layout. Open Layout 
 any Presenter, then use **Edit layout for** to choose the Presenter screen you want
 to customize. Changes appear on that screen immediately. Presets, widget
 visibility/sizes/positions and header/footer settings affect only the selected screen.
+The Layout window opens on the right so the current slide stays visible. A preset
+(**Balanced**, **Slide focus**, **Notes first**) always starts from the default
+layout and stays highlighted until you change a setting. Slide sizes are relative to
+each other; notes size is its share of the screen height (%), and timer text sizes are
+in pixels. Hover a slider to see what it controls.
+
+The header groups its buttons: **Menu**; screen setup (**Displays**, **Layout**,
+fullscreen); presenting aids (**All slides**, **Tools**); the timer; and finally
+**Blank slides**/**Show slides** with its output indicator.
 
 Layout independently enables and sizes previous/current/next slides, notes, elapsed
 time and the local HH:MM clock. Hidden widgets release their space. Notes wrap and
@@ -203,10 +220,15 @@ Notes never go to the presentation host.
 ## All slides
 
 The browser opens as a separate window, initially windowed on the presenter screen.
-Choose another monitor in its toolbar. Preview size changes the grid. Clicking selects
-without navigating unless Change on click is checked; it resets to OFF each time the
-browser opens. Show selected navigates explicitly and respects output blanking.
-The selected tile and current slide have distinct outlines. Closing the browser saves
+It opens scrolled to the current slide. Choose another monitor in its toolbar.
+Preview size changes the grid. **Click selects** (the default each time the browser
+opens) selects a slide without changing the live one; **Click shows live** shows every
+clicked slide immediately and is highlighted as a warning. Double-click a slide to
+preview it without presenting; **Show this slide** in the preview presents it. **Show
+selected**, beside Close at the bottom, navigates explicitly and respects output
+blanking; the footer also shows the selected and current slide numbers. The selected
+tile and current slide have distinct outlines and **SELECTED**/**CURRENT** tags.
+Left/Right still step the live presentation while the browser has focus. Closing the browser saves
 its monitor and preview-size preferences. The grid uses the slides already in memory;
 only visible thumbnail textures are retained. Empty tiles say whether a slide is
 actively preparing, queued, or cached on disk until it is close enough to load into
@@ -288,7 +310,12 @@ dependency/font notices without launching a window.
 
 ## Appearance and language
 
-Menu opens a dropdown below its button; click outside to dismiss it.
+Menu opens a dropdown below its button; click outside to dismiss it. It is grouped
+as documents (**Open PDF…**, **Open picture folder…**, **Open recent**, **Import
+notes…**, **Edit notes…**), **Autoplay**, quick settings, then **Preferences…** and
+**About Deckstride…**, and finally **Quit**. **Open recent** lists the last 10 PDFs and
+picture folders that opened successfully, newest first (hover for the full path);
+**Clear recent** empties it.
 Page zoom, fitted-area zoom and automatic Slides output stay in this dropdown for
 quick access. **Preferences…** opens a separate resizable window for blank-output
 artwork, RAM and cache controls, preparation/storage details and Windows integration.
@@ -405,7 +432,7 @@ annotation notes. Missing page entries fall back to the PDF; an empty entry hide
 its embedded notes. For an image folder, the named file sits beside the folder and
 uses image filenames as keys. See the [notes format](interfaces/presentation-notes.md).
 
-**Double-click the notes pane** to edit that slide. If the named notes file does not
+**Double-click the notes pane** (or choose **Menu → Edit notes…**) to edit that slide. If the named notes file does not
 exist, Deckstride creates it with all notes found across the presentation before
 opening the editable text. Creation and saving happen in the background.
 

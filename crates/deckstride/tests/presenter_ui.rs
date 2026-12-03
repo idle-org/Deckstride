@@ -887,13 +887,24 @@ fn browser_thumbnails_fill_resized_window_without_stretching_tiles() {
         );
         assert_ne!(rects, [] as [egui::Rect; 0]);
         let max_right = rects.iter().map(Rect::right).fold(0., f32::max);
-        // A wide, non-floating scrollbar owns the far-right gutter.
-        assert!((max_right + 16. - right).abs() < 1.);
+        // A wide, non-floating scrollbar owns the right gutter, inside the 12-pixel
+        // window margin.
+        assert!((max_right + 16. + 12. - right).abs() < 1.);
         for rect in &rects {
             assert!((rect.height() / rect.width() - 0.5625).abs() < 0.001);
             assert!(rect.right() <= right);
         }
         assert!(s.visible_thumbs.len() < s.count());
+        // Rows sit at the fixed pitch the scroll height assumes (tile, 36-pixel
+        // label area and item spacing), so rows never jump while scrolling.
+        let mut tops = rects.iter().map(Rect::top).collect::<Vec<_>>();
+        tops.sort_by(f32::total_cmp);
+        tops.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+        let pitch = rects[0].height() + 36. + ctx.global_style().spacing.item_spacing.y;
+        assert!(tops.len() > 1);
+        for pair in tops.windows(2) {
+            assert!((pair[1] - pair[0] - pitch).abs() < 0.5, "{tops:?}");
+        }
 
         let initial_top = handles[0].top();
         let mut scrolled_input = input(Vec2::new(width, 900.));
@@ -2523,4 +2534,158 @@ fn single_screen_bottom_controls_reveal_and_hide_without_pinning_layout() {
     // The original Presenter preferences have not been rewritten to hide its bars.
     assert!(s.presenter_views["one"].layout.header);
     assert!(s.presenter_views["one"].layout.footer);
+}
+
+#[test]
+fn about_window_shows_the_build_and_closes() {
+    fn find(shape: &egui::Shape, text: &str) -> Option<Pos2> {
+        match shape {
+            egui::Shape::Text(label) if label.galley.text() == text => {
+                Some(label.pos + label.galley.size() * 0.5)
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, text)),
+            _ => None,
+        }
+    }
+    let ctx = Context::default();
+    let mut s = studio();
+    s.about_open = true;
+    let mut ui = UiState::default();
+    let mut frame = |events: Vec<egui::Event>| {
+        let mut raw = input(Vec2::new(1280., 900.));
+        raw.events = events;
+        ctx.run_ui(raw, |root| presenter_ui::presenter(root, &mut s, &mut ui))
+    };
+    let mut output = frame(vec![]);
+    for _ in 0..2 {
+        output = frame(vec![]);
+    }
+    let shown = |output: &egui::FullOutput, text: &str| {
+        output
+            .shapes
+            .iter()
+            .find_map(|shape| find(&shape.shape, text))
+    };
+    assert!(shown(&output, deckstride::about::VERSION).is_some());
+    let build = format!(
+        "{} ({})",
+        deckstride::about::TARGET,
+        deckstride::about::PROFILE
+    );
+    assert!(
+        shown(&output, &build).is_some(),
+        "the build target is listed"
+    );
+    assert!(shown(&output, deckstride::about::AUTHOR).is_some());
+    assert!(shown(&output, deckstride::about::CONTRIBUTORS).is_some());
+    let close = shown(&output, "Close").expect("About has a Close button");
+    for pressed in [true, false] {
+        frame(vec![
+            egui::Event::PointerMoved(close),
+            egui::Event::PointerButton {
+                pos: close,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            },
+        ]);
+    }
+    let output = frame(vec![]);
+    assert!(shown(&output, &build).is_none(), "Close hides About");
+}
+
+#[test]
+fn whole_menu_is_visible_when_the_screen_has_room() {
+    fn find(shape: &egui::Shape, text: &str) -> Option<Rect> {
+        match shape {
+            egui::Shape::Text(label) if label.galley.text() == text => {
+                Some(Rect::from_min_size(label.pos, label.galley.size()))
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|shape| find(shape, text)),
+            _ => None,
+        }
+    }
+    let ctx = Context::default();
+    // The application theme's spacing makes the menu tall enough to matter.
+    presenter_ui::theme(&ctx);
+    let mut s = studio();
+    s.menu_open = true;
+    // Zoom adds the Page zoom submenu, making the menu its tallest.
+    s.settings.zoom_enabled = true;
+    s.settings.recent_documents = vec!["/talks/a.pdf".into()];
+    let mut ui = UiState::default();
+    let mut output = ctx.run_ui(input(Vec2::new(1600., 900.)), |root| {
+        presenter_ui::presenter(root, &mut s, &mut ui);
+    });
+    for _ in 0..3 {
+        output = ctx.run_ui(input(Vec2::new(1600., 900.)), |root| {
+            presenter_ui::presenter(root, &mut s, &mut ui);
+        });
+    }
+    for item in [
+        "Open recent",
+        "Edit notes…",
+        "Page zoom",
+        "About Deckstride…",
+        "Quit",
+    ] {
+        let visible = output.shapes.iter().any(|clipped| {
+            find(&clipped.shape, item).is_some_and(|rect| clipped.clip_rect.contains_rect(rect))
+        });
+        assert!(visible, "{item} must be visible without scrolling the menu");
+    }
+}
+
+#[test]
+fn output_display_recovery_controls_follow_the_applied_language() {
+    fn texts(shape: &egui::Shape, found: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(label) => found.push(label.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, found)),
+            _ => {}
+        }
+    }
+    let ctx = Context::default();
+    deckstride::localization::apply_selected(&ctx, &deckstride::localization::Language::Fr, None);
+    let mut output = None;
+    for _ in 0..3 {
+        output = Some(ctx.run_ui(input(Vec2::new(1280., 720.)), |ui| {
+            presenter_ui::output_display_recovery(ui, false, true);
+        }));
+    }
+    let mut found = vec![];
+    for shape in &output.unwrap().shapes {
+        texts(&shape.shape, &mut found);
+    }
+    assert!(
+        found
+            .iter()
+            .any(|text| text == "Conserver ces réglages d’écran ?")
+    );
+    assert!(
+        !found.iter().any(|text| text == "Keep changes"),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn opening_all_slides_scrolls_to_the_current_slide() {
+    let ctx = Context::default();
+    presenter_ui::theme(&ctx);
+    let mut s = studio();
+    s.deck.as_mut().unwrap().names = (0..1000).map(|i| format!("Slide {i}")).collect();
+    s.requested = 600;
+    s.execute(deckstride::studio::Action::OpenBrowser);
+    let mut native = UiState::default();
+    for _ in 0..3 {
+        let _ = ctx.run_ui(input(Vec2::new(1600., 900.)), |ui| {
+            presenter_ui::browser(ui, &mut s, &mut native);
+        });
+    }
+    assert!(s.visible_thumbs.contains(&600), "current slide is in view");
+    assert!(!s.visible_thumbs.contains(&0));
+    assert!(
+        !s.browser_reveal,
+        "reveal happens once, then scrolling is free"
+    );
 }
