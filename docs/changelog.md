@@ -12,6 +12,8 @@
   - **Show selected** moves to the footer beside **Close**, with the selected and
     current slide numbers; the separate status line above the grid is removed.
   - The slide preview opens centred and has a **Show this slide** button.
+- Publish the five-target 0.7.0 release; see the
+  [release notes](development/release-notes/v0.7.0.md).
 
 ### 0.6.0
 
