@@ -321,7 +321,8 @@ pub fn keep_awake() -> Result<(), String> {
     #[cfg(target_os = "linux")]
     let x11 = X11Lease::new();
     let status = match &guard {
-        Ok(_) => "Display/system idle inhibition active".to_owned(),
+        // A named binding: the guard is `()` where no native backend exists.
+        Ok(_held) => "Display/system idle inhibition active".to_owned(),
         Err(e) => {
             #[cfg(target_os = "linux")]
             if x11.is_some() {
