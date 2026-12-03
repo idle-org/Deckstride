@@ -736,10 +736,14 @@ fn timer_height(layout: &Layout, position: TimerPosition) -> f32 {
     .map(|(w, _)| w.size * 1.3 + 36.)
     .fold(0., f32::max)
 }
-fn timers(ui: &mut Ui, s: &Studio, layout: &Layout, position: TimerPosition) {
-    let locale = ui.ctx().clone();
+/// Timer cards shown at `position`: widget settings, label and current value.
+fn timer_entries<'a>(
+    s: &Studio,
+    layout: &'a Layout,
+    position: TimerPosition,
+) -> Vec<(&'a crate::settings::Widget, &'static str, String)> {
     let secs = s.timer.seconds(Instant::now(), s.timer_limit());
-    let entries = [
+    [
         (
             &layout.elapsed,
             layout.elapsed_position,
@@ -756,11 +760,36 @@ fn timers(ui: &mut Ui, s: &Studio, layout: &Layout, position: TimerPosition) {
             "Time · HH:MM",
             chrono::Local::now().format("%H:%M").to_string(),
         ),
-    ];
-    let count = entries
-        .iter()
-        .filter(|(w, p, _, _)| w.show && *p == position)
-        .count();
+    ]
+    .into_iter()
+    .filter(|(w, p, _, _)| w.show && *p == position)
+    .map(|(w, _, label, value)| (w, label, value))
+    .collect()
+}
+
+/// Width of the header timer cards at their full text size, including gaps.
+fn header_timers_width(ctx: &Context, s: &Studio, layout: &Layout) -> f32 {
+    let entries = timer_entries(s, layout, TimerPosition::Header);
+    let gaps =
+        entries.len().saturating_sub(1) as f32 * (12. + ctx.global_style().spacing.item_spacing.x);
+    entries
+        .into_iter()
+        .map(|(w, _, value)| {
+            ctx.fonts_mut(|fonts| {
+                fonts
+                    .layout_no_wrap(value, FontId::proportional(w.size), Color32::WHITE)
+                    .size()
+                    .x
+            }) + 24.
+        })
+        .sum::<f32>()
+        + gaps
+}
+
+fn timers(ui: &mut Ui, s: &Studio, layout: &Layout, position: TimerPosition) {
+    let locale = ui.ctx().clone();
+    let entries = timer_entries(s, layout, position);
+    let count = entries.len();
     if count == 0 {
         return;
     }
@@ -786,11 +815,7 @@ fn timers(ui: &mut Ui, s: &Studio, layout: &Layout, position: TimerPosition) {
         available.y
     }
     .max(1.);
-    for (index, (w, _, label, value)) in entries
-        .into_iter()
-        .filter(|(w, p, _, _)| w.show && *p == position)
-        .enumerate()
-    {
+    for (index, (w, label, value)) in entries.into_iter().enumerate() {
         if index > 0 {
             ui.add_space(12.);
         }
@@ -984,9 +1009,22 @@ fn presenter_view(
     } else {
         timer_height(&view.layout, TimerPosition::Header)
     };
-    let separate_header_timers =
-        header_timer_height > 100. || (header_timer_height > 0. && screen.width() < 1400.);
-    let header_controls_height = if screen.width() < 1100. { 76. } else { 44. };
+    // The header buttons' one-row width is measured while drawing (it depends on the
+    // language and on which buttons are shown); before the first measurement, fall
+    // back to typical widths.
+    let buttons = ctx
+        .data(|data| data.get_temp::<f32>(egui::Id::new(HEADER_BUTTONS_WIDTH)))
+        .unwrap_or(if screen.width() < 1100. {
+            f32::INFINITY
+        } else {
+            1000.
+        });
+    let (separate_header_timers, header_controls_height) = header_rows(
+        screen.width() - 20.,
+        buttons,
+        header_timer_height,
+        ctx.global_style().spacing.item_spacing.x + header_timers_width(&ctx, s, &view.layout),
+    );
     let header_height = (header_timer_height
         + 20.
         + if separate_header_timers {
@@ -1435,6 +1473,38 @@ fn slide_previews(
 }
 
 /// Header bar: menu, timers and quick controls.
+/// Header arrangement for `room` pixels of width: whether the timers need their own
+/// row, and the height of the button area (one row, or two when the buttons wrap).
+/// `timers` is the width the timer cards add after the buttons; timers taller than
+/// 100 px always get their own row.
+fn header_rows(room: f32, buttons: f32, timer_height: f32, timers: f32) -> (bool, f32) {
+    let separate = timer_height > 100. || (timer_height > 0. && buttons + timers > room);
+    (separate, if buttons > room { 76. } else { 44. })
+}
+
+#[cfg(test)]
+mod header_tests {
+    use super::header_rows;
+
+    #[test]
+    fn timers_stay_inline_only_when_buttons_and_timers_fit() {
+        // 1280-pixel screen: 909 px of buttons plus 220 px of timers fit.
+        assert_eq!(header_rows(1260., 909., 70., 220.), (false, 44.));
+        // 1024-pixel screen: the buttons fit, the timers move to their own row.
+        assert_eq!(header_rows(1004., 909., 70., 220.), (true, 44.));
+        // Exactly full is still inline.
+        assert_eq!(header_rows(1129., 909., 70., 220.), (false, 44.));
+        // Wrapped buttons (infinite width) need two rows and separate timers.
+        assert_eq!(header_rows(700., f32::INFINITY, 70., 220.), (true, 76.));
+        // Large timers always get their own row; hidden timers never do.
+        assert_eq!(header_rows(3000., 909., 120., 220.), (true, 44.));
+        assert_eq!(header_rows(500., 909., 0., 0.), (false, 76.));
+    }
+}
+
+/// Temporary-memory key of the header buttons' measured one-row width.
+const HEADER_BUTTONS_WIDTH: &str = "presenter-header-buttons-width";
+
 fn presenter_header(
     ui: &mut Ui,
     ctx: &Context,
@@ -1514,23 +1584,29 @@ fn presenter_header(
                 };
                 let (indicator, _) = ui.allocate_exact_size(Vec2::splat(12.), Sense::hover());
                 ui.painter().circle_filled(indicator.center(), 5., color);
-                if ui
-                    .button(
-                        egui::RichText::new(if s.blanked {
-                            tr(ctx, "Show slides")
-                        } else {
-                            tr(ctx, "Blank slides")
-                        })
-                        .color(if s.blanked {
-                            ui.visuals().error_fg_color
-                        } else {
-                            ui.visuals().hyperlink_color
-                        }),
-                    )
-                    .clicked()
-                {
+                let blank = ui.button(
+                    egui::RichText::new(if s.blanked {
+                        tr(ctx, "Show slides")
+                    } else {
+                        tr(ctx, "Blank slides")
+                    })
+                    .color(if s.blanked {
+                        ui.visuals().error_fg_color
+                    } else {
+                        ui.visuals().hyperlink_color
+                    }),
+                );
+                if blank.clicked() {
                     s.actions.push(Action::Blank);
                 }
+                // The last button sits below the Menu button only if the row wrapped.
+                let width = if blank.rect.top() > trigger.rect.bottom() {
+                    f32::INFINITY
+                } else {
+                    blank.rect.right() - ui.min_rect().left()
+                };
+                ui.ctx()
+                    .data_mut(|data| data.insert_temp(egui::Id::new(HEADER_BUTTONS_WIDTH), width));
                 if !single && !separate_header_timers {
                     timers(ui, s, &view.layout, TimerPosition::Header);
                 }

@@ -14,6 +14,10 @@
     keeps unrelated earlier edits.
   - The header groups its buttons (menu, screen setup, presenting aids, timer,
     output visibility) with separators.
+  - Header timers stay beside the buttons whenever both fit, measured in the current
+    language, instead of moving to a second row on any screen narrower than 1400
+    pixels. A 1280-pixel presenter screen gains about 44 pixels for slides and notes,
+    and the buttons only reserve a second row when they actually wrap.
   - The Displays window keeps fullscreen choices and **Swap groups** on one row and
     ends with a highlighted **Apply changes** button.
 
