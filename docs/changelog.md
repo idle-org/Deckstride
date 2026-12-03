@@ -17,6 +17,9 @@
 - Windows: the executable's file description and product name are "Deckstride", and
   the PDF association registers `FriendlyAppName` "Deckstride", so "Open with" and
   Default apps show the application name instead of the crate description.
+- Windows portable release: `Deckstride-portable-…zip` containing `Deckstride.exe`
+  (Linux/macOS and cargo-binstall keep `deckstride`); it no longer ships the Linux
+  launcher or PNG icon. Requires `rust_realease` with bundle `executable-names`.
 - Code quality: split document loading, share the frame codec with the blank picture,
   rename identity fields (`source_id`, `identity`), and remove redundant frame copies,
   lock-held clones, double pack parsing and per-poll allocations.

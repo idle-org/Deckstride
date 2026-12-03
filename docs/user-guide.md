@@ -5,7 +5,7 @@
 Download the latest version from the [releases page](https://proxy.dandaedre.com/gitea/idle-org/deckstride/releases).
 Choose the portable ZIP for Windows x86_64 or the portable `.tgz` matching Linux
 x86_64, Linux ARM64, Apple Silicon macOS or Intel macOS. Extract the whole archive,
-then run `deckstride.exe` or `./deckstride` as directed on the release page.
+then run `Deckstride.exe` or `./deckstride` as directed on the release page.
 No Rust toolchain, Python or separate PDF renderer is needed to run the application.
 Linux uses the system desktop services and X11/Wayland libraries. Windows binaries
 are unsigned; macOS packages are unsigned and require the release-page workaround.
@@ -20,7 +20,7 @@ are required.
 On Windows, use **Menu → Preferences… → General → Set as default PDF app…** to register the
 portable executable for the current user. Windows opens
 Default Apps for the required confirmation. Once Deckstride is selected for
-`.pdf`, Explorer uses the icon embedded in `deckstride.exe` for PDF files. Keep
+`.pdf`, Explorer uses the icon embedded in `Deckstride.exe` for PDF files. Keep
 the extracted folder in a permanent location; repeat the action after moving it.
 
 To update, close Deckstride, download and extract the new portable release,

@@ -59,7 +59,7 @@ and download the archive for your computer.
 
 | Platform | Recommended download | Start after extracting |
 | --- | --- | --- |
-| Windows x86_64 | `deckstride-portable-x86_64-pc-windows-gnu-v….zip` | `deckstride.exe` |
+| Windows x86_64 | `Deckstride-portable-x86_64-pc-windows-gnu-v….zip` | `Deckstride.exe` |
 | Linux x86_64 | `deckstride-portable-x86_64-unknown-linux-gnu-v….tgz` | `./deckstride` |
 | Linux ARM64 | `deckstride-portable-aarch64-unknown-linux-musl-v….tgz` | `./deckstride` |
 | Apple Silicon macOS 13+ | `deckstride-portable-aarch64-apple-darwin-v….tgz` | Follow the release-page macOS instructions |

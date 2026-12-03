@@ -32,22 +32,38 @@ sdk-root = "/opt/MacOSX11.3.sdk"
 [package]
 format = "both"
 
+# Linux and macOS keep the lowercase Cargo executable name.
 [[package.bundles]]
 name = "portable"
 targets = [
   "x86_64-unknown-linux-gnu",
   "aarch64-unknown-linux-musl",
-  "x86_64-pc-windows-gnu",
   "aarch64-apple-darwin",
   "x86_64-apple-darwin",
 ]
-formats = { x86_64-pc-windows-gnu = "zip", x86_64-unknown-linux-gnu = "tgz", aarch64-unknown-linux-musl = "tgz", aarch64-apple-darwin = "tgz", x86_64-apple-darwin = "tgz" }
+formats = { x86_64-unknown-linux-gnu = "tgz", aarch64-unknown-linux-musl = "tgz", aarch64-apple-darwin = "tgz", x86_64-apple-darwin = "tgz" }
 archive-name = "{name}-{bundle}-{target}-v{version}"
 root = "{name}-{bundle}-{target}-v{version}"
 cargo-binaries = "all"
 files = [
   { source = "assets/window-icon.png", destination = "deckstride.png" },
   { source = "scripts/install-linux-launcher.py", destination = "install-linux-launcher.py", workspace-relative = true },
+  { source = "LICENSE", destination = "LICENSE.txt", workspace-relative = true },
+  { source = "docs/portable-quickstart.txt", destination = "README.txt", workspace-relative = true },
+]
+
+# Windows uses the capitalized application name for the archive and executable.
+# Needs rust_realease with `executable-names` support. The cargo-binstall archive
+# keeps the lowercase `deckstride.exe` command.
+[[package.bundles]]
+name = "portable-windows"
+targets = ["x86_64-pc-windows-gnu"]
+formats = { x86_64-pc-windows-gnu = "zip" }
+archive-name = "Deckstride-portable-{target}-v{version}"
+root = "Deckstride-portable-{target}-v{version}"
+cargo-binaries = "all"
+executable-names = { deckstride = "Deckstride" }
+files = [
   { source = "LICENSE", destination = "LICENSE.txt", workspace-relative = true },
   { source = "docs/portable-quickstart.txt", destination = "README.txt", workspace-relative = true },
 ]

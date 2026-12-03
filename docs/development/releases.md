@@ -17,6 +17,11 @@ Use the installed `rust_realease` command instead if preferred. Cross must have
 access to its configured images. Outputs live under `dist/` (the tool prints the final release directory), including
 raw executables, binstall `.tgz` archives, portable bundles, `SHA256SUMS` and an
 artifact manifest. Windows portable bundles use ZIP; other targets use `.tgz`.
+Since 0.1.102 the Windows portable bundle (`portable-windows`) is named
+`Deckstride-portable-…zip` and contains `Deckstride.exe`, via the bundle option
+`executable-names`; this requires a `rust_realease` build that supports it (branch
+`bundle-executable-names`). Linux/macOS bundles, raw executables and every
+cargo-binstall archive keep the lowercase `deckstride` command.
 The binaries themselves need no companion assets. Portable bundles add the license,
 quickstart and optional Python Linux launcher.
 Wayland shells resolve icons through the matching installed desktop entry;
