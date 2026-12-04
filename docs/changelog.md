@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### 0.7.1
+
+- README and user-guide download links are now relative, so the same Markdown opens
+  the release page of whichever host renders it (Gitea or the GitHub mirror). The
+  path climbs past the root on GitHub, where it is clamped, and lands on Gitea's
+  `/gitea/` prefix, because Gitea resolves README links one level deeper
+  (`src/branch/main/`) than GitHub (`blob/main/`).
+
 ### 0.7.0
 
 - All slides, second pass:

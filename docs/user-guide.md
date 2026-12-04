@@ -2,7 +2,7 @@
 
 ## Install and update
 
-Download the latest version from the [releases page](https://proxy.dandaedre.com/gitea/idle-org/deckstride/releases).
+Download the latest version from the [releases page](../../../../../../idle-org/deckstride/releases).
 Choose the portable ZIP for Windows x86_64 or the portable `.tgz` matching Linux
 x86_64, Linux ARM64, Apple Silicon macOS or Intel macOS. Extract the whole archive,
 then run `Deckstride.exe` or `./deckstride` as directed on the release page.

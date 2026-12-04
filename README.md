@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <a href="https://proxy.dandaedre.com/gitea/idle-org/deckstride/releases"><strong>Download Deckstride</strong></a> ·
+  <a href="../../../../../idle-org/deckstride/releases"><strong>Download Deckstride</strong></a> ·
   <a href="docs/user-guide.md">User guide</a> ·
   <a href="https://proxy.dandaedre.com/gitea/idle-org/deckstride/issues">Report an issue</a>
 </p>
@@ -54,7 +54,7 @@ on the machines that will run the show.
 
 ## Download and run
 
-Open the [release page](https://proxy.dandaedre.com/gitea/idle-org/deckstride/releases)
+Open the [release page](../../../../../idle-org/deckstride/releases)
 and download the archive for your computer.
 
 | Platform | Recommended download | Start after extracting |
