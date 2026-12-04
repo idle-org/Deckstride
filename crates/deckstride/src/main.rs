@@ -34,7 +34,9 @@ fn main() {
     }
     let mut args = std::env::args().skip(1).collect::<Vec<_>>();
     let proof = args.iter().any(|s| s == "--display-proof");
-    args.retain(|s| s != "--display-proof");
+    // Older macOS LaunchServices may pass a `-psn_…` process serial number to apps
+    // opened from Finder; it is not a Deckstride option.
+    args.retain(|s| s != "--display-proof" && !s.starts_with("-psn_"));
     let path = if let Some(index) = args.iter().position(|s| s == "--open") {
         if index + 1 >= args.len() {
             eprintln!("--open needs a PDF or folder path");

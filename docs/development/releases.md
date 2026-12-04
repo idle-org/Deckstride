@@ -56,6 +56,40 @@ The publisher uploads and verifies the same artifacts on both services.
 prerequisite is expected. Do not use automatic tag/push options as part of local
 preparation. Never put credentials in configuration, artifacts or Git.
 
+## GitHub release build (proof of concept)
+
+`.github/workflows/release-build.yml` runs on the GitHub mirror when a `v*` tag
+arrives, and on demand from the Actions tab. It does not publish anything by
+default; rust_realease stays the publisher of the normal release assets.
+
+- Linux x86_64 GNU, Linux ARM64 musl and Windows x86_64 GNU are cross-built with the
+  `Cross.toml` images and packaged like rust_realease (binstall `.tgz` plus portable
+  bundle).
+- macOS is built natively on a GitHub macOS runner for both architectures, merged
+  with `lipo` into one universal executable and wrapped by `scripts/macos_app.py` into
+  `Deckstride.app` (Info.plist, `.icns` icon from `assets/app-icon.png`, macOS 13+),
+  shipped as `Deckstride-macos-universal-vVERSION.dmg`. The runner checks the
+  signature, runs `--version` on both architectures and an informational
+  `--smoke-test`.
+- A tag build fails unless the tag equals `v` + the workspace version.
+- Results, with `SHA256SUMS`, are workflow-run artifacts. A manual run with
+  `release_tag` builds that tag and attaches only the DMG to its existing GitHub
+  release (`--clobber`), after rust_realease has created it.
+
+Without Apple credentials the app is ad-hoc signed: macOS still blocks the first
+launch, but the user can allow it from System Settings → Privacy & Security →
+Open Anyway, without Terminal. Developer ID signing and notarization run
+automatically when these repository secrets exist: `MACOS_CERTIFICATE_P12`
+(base64 `.p12`), `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`, and for
+notarization `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` (app-specific
+password). That path needs a paid Apple Developer account and has not been
+exercised. The app does not yet declare PDF document types, so opening a PDF from
+Finder with Deckstride is not supported; use the in-app open dialog or drag and drop.
+
+If Gitea Actions is ever enabled on the primary instance, it would also read
+`.github/workflows/` (there is no `.gitea/workflows/`), and its runners do not
+provide macOS; keep Actions disabled there or add a `.gitea/workflows/` directory.
+
 ## Local validation for 0.1.33
 
 Built Linux x86_64 GNU and Windows x86_64 GNU from commit `6bba0c4` with

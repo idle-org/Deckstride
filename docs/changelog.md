@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### 0.7.2
+
+- Proof-of-concept GitHub Actions release build for the mirror: cross-builds the
+  Linux and Windows targets and builds a universal macOS `Deckstride.app` in a DMG
+  on a native runner, ad-hoc signed, with optional Developer ID signing and
+  notarization from repository secrets. Artifacts stay on the run unless a manual
+  run attaches the DMG to an existing release. See
+  [GitHub release build](development/releases.md#github-release-build-proof-of-concept).
+- Ignore the `-psn_…` argument older macOS versions may pass to apps opened from
+  Finder.
+
 ### 0.7.1
 
 - README and user-guide download links are now relative, so the same Markdown opens
