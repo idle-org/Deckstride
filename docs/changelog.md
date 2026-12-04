@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### 0.7.3
+
+- GitHub release build: run the macOS job on `macos-latest`; GitHub no longer
+  serves the `macos-14` image. The Linux and Windows jobs of the first run (v0.7.2)
+  built and packaged successfully.
+
 ### 0.7.2
 
 - Proof-of-concept GitHub Actions release build for the mirror: cross-builds the

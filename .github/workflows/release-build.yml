@@ -94,7 +94,7 @@ jobs:
 
   macos:
     name: macOS app (universal)
-    runs-on: macos-14
+    runs-on: macos-latest  # Apple Silicon; pinned images such as macos-14 get retired
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
       # Optional Developer ID signing and notarization; skipped when unset.

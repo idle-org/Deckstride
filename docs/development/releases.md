@@ -65,7 +65,7 @@ default; rust_realease stays the publisher of the normal release assets.
 - Linux x86_64 GNU, Linux ARM64 musl and Windows x86_64 GNU are cross-built with the
   `Cross.toml` images and packaged like rust_realease (binstall `.tgz` plus portable
   bundle).
-- macOS is built natively on a GitHub macOS runner for both architectures, merged
+- macOS is built natively on a GitHub `macos-latest` (Apple Silicon) runner for both architectures, merged
   with `lipo` into one universal executable and wrapped by `scripts/macos_app.py` into
   `Deckstride.app` (Info.plist, `.icns` icon from `assets/app-icon.png`, macOS 13+),
   shipped as `Deckstride-macos-universal-vVERSION.dmg`. The runner checks the
