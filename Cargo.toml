@@ -23,7 +23,7 @@ uninlined_format_args = "warn"
 unnecessary_semicolon = "warn"
 
 [workspace.package]
-version = "0.7.3"
+version = "0.7.4"
 # The pinned macOS cross image (cargo-zigbuild) provides Rust 1.93.
 rust-version = "1.93"
 edition = "2024"

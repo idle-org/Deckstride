@@ -1,8 +1,8 @@
-# Proof of concept: build every release target on GitHub, plus a native macOS
-# Deckstride.app (universal, in a DMG). Builds run on version tags pushed to the
-# GitHub mirror and on demand. Artifacts stay on the workflow run; the manual run can
-# additionally attach the DMG to an existing GitHub release. Publication of the normal
-# release assets remains with rust_realease (docs/development/releases.md).
+# Build every release target on GitHub, plus a native universal macOS Deckstride.app
+# in a DMG. See docs/development/releases.md.
+#   vX.Y.Z            build only; artifacts stay on the workflow run
+#   vX.Y.Z.github.rc  build and publish a full GitHub release (assets + message)
+#   manual run        build; with release_tag, attach the DMG to that existing release
 name: Release build
 
 on:
@@ -38,7 +38,7 @@ jobs:
           - aarch64-unknown-linux-musl
           - x86_64-pc-windows-gnu
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.SOURCE_REF }}
       - uses: dtolnay/rust-toolchain@stable
@@ -86,7 +86,7 @@ jobs:
             tar -C stage -czf "dist/$root.tgz" "$root"
           fi
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: deckstride-${{ matrix.target }}
           path: dist/*
@@ -105,7 +105,7 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.SOURCE_REF }}
       - uses: dtolnay/rust-toolchain@stable
@@ -143,6 +143,26 @@ jobs:
           iconutil -c icns "$iconset" -o work/Deckstride.icns
           python3 scripts/macos_app.py work/deckstride --version "$VERSION" \
             --output work --icns work/Deckstride.icns
+      - name: Package per-architecture archives
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            bin="target/$target/release/deckstride"
+            root="deckstride-$target-v$VERSION"
+            mkdir -p "stage/$root"
+            cp "$bin" "stage/$root/"
+            tar -C stage -czf "dist/$root.tgz" "$root"
+            root="deckstride-portable-$target-v$VERSION"
+            mkdir -p "stage/$root"
+            cp "$bin" "stage/$root/"
+            cp crates/deckstride/assets/window-icon.png "stage/$root/deckstride.png"
+            cp scripts/install-linux-launcher.py "stage/$root/"
+            cp LICENSE "stage/$root/LICENSE.txt"
+            cp docs/portable-quickstart.txt "stage/$root/README.txt"
+            tar -C stage -czf "dist/$root.tgz" "$root"
+          done
       - name: Sign (Developer ID)
         if: env.MACOS_CERTIFICATE_P12 != ''
         run: |
@@ -199,26 +219,58 @@ jobs:
             --password "$APPLE_APP_PASSWORD" --wait
           xcrun stapler staple "$DMG"
           spctl --assess --type open --context context:primary-signature --verbose "$DMG"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
-          name: deckstride-macos-app
-          path: dist/*.dmg
+          name: deckstride-macos
+          path: dist/*
           if-no-files-found: error
 
-  checksums:
-    name: Checksums
+  release:
+    name: Checksums and GitHub release
     needs: [cross, macos]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_REF }}
+      - name: Read version
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: scripts/github-release-version.sh >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
-      - run: cd dist && sha256sum * | tee SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - name: Checksums
+        # A re-run may also download the SHA256SUMS of an earlier attempt.
+        run: cd dist && rm -f SHA256SUMS && sha256sum * | tee SHA256SUMS
+      - uses: actions/upload-artifact@v7
         with:
           name: deckstride-SHA256SUMS
           path: dist/SHA256SUMS
+      - name: Publish GitHub release
+        if: steps.version.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 scripts/github_release_notes.py "$VERSION" \
+            --tree-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG" \
+            --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/notes.md"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Re-run: refresh the message and replace the assets.
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --title "Deckstride $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "Deckstride $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          fi
 
   attach-dmg:
     name: Attach DMG to release
@@ -228,9 +280,9 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          name: deckstride-macos-app
+          name: deckstride-macos
           path: dist
       - name: Upload to the existing release
         env:

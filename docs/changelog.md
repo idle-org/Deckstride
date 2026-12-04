@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### 0.7.4
+
+- A `vX.Y.Z.github.rc` tag now publishes a complete GitHub release from GitHub
+  Actions: Linux, Windows and macOS archives, the universal macOS app DMG,
+  `SHA256SUMS`, and a release message built from the release notes or the changelog
+  entries since the last formal release. Plain `vX.Y.Z` tags still only build. The
+  macOS job also produces the per-architecture archives, and the workflow uses the
+  current Node.js 24 versions of the checkout and artifact actions. See
+  [GitHub release build](development/releases.md#github-release-build).
+
 ### 0.7.3
 
 - GitHub release build: run the macOS job on `macos-latest`; GitHub no longer
@@ -15,7 +25,7 @@
   on a native runner, ad-hoc signed, with optional Developer ID signing and
   notarization from repository secrets. Artifacts stay on the run unless a manual
   run attaches the DMG to an existing release. See
-  [GitHub release build](development/releases.md#github-release-build-proof-of-concept).
+  [GitHub release build](development/releases.md#github-release-build).
 - Ignore the `-psn_…` argument older macOS versions may pass to apps opened from
   Finder.
 

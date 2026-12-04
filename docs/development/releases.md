@@ -56,25 +56,44 @@ The publisher uploads and verifies the same artifacts on both services.
 prerequisite is expected. Do not use automatic tag/push options as part of local
 preparation. Never put credentials in configuration, artifacts or Git.
 
-## GitHub release build (proof of concept)
+## GitHub release build
 
-`.github/workflows/release-build.yml` runs on the GitHub mirror when a `v*` tag
-arrives, and on demand from the Actions tab. It does not publish anything by
-default; rust_realease stays the publisher of the normal release assets.
+`.github/workflows/release-build.yml` runs on the GitHub mirror. The tag decides
+what it does:
 
-- Linux x86_64 GNU, Linux ARM64 musl and Windows x86_64 GNU are cross-built with the
-  `Cross.toml` images and packaged like rust_realease (binstall `.tgz` plus portable
-  bundle).
-- macOS is built natively on a GitHub `macos-latest` (Apple Silicon) runner for both architectures, merged
-  with `lipo` into one universal executable and wrapped by `scripts/macos_app.py` into
-  `Deckstride.app` (Info.plist, `.icns` icon from `assets/app-icon.png`, macOS 13+),
-  shipped as `Deckstride-macos-universal-vVERSION.dmg`. The runner checks the
-  signature, runs `--version` on both architectures and an informational
-  `--smoke-test`.
-- A tag build fails unless the tag equals `v` + the workspace version.
-- Results, with `SHA256SUMS`, are workflow-run artifacts. A manual run with
-  `release_tag` builds that tag and attaches only the DMG to its existing GitHub
-  release (`--clobber`), after rust_realease has created it.
+| Tag pushed (via Gitea mirror) | Result |
+| --- | --- |
+| `vX.Y.Z` | Build only; files stay on the workflow run. rust_realease publishes. |
+| `vX.Y.Z.github.rc` | Build and publish a full GitHub release `Deckstride X.Y.Z`, marked latest. |
+| Manual run, `release_tag` set | Build that tag and attach only the DMG to its existing release. |
+
+Both tag forms must match the workspace version or the run fails. The
+`.github.rc` route is a fast path: it publishes on GitHub only (no Gitea release),
+and cargo-binstall does not find it because binstall expects a `vX.Y.Z` tag. Prepare
+the version as usual (changelog, version bump, commit), then:
+
+```sh
+git tag -a vX.Y.Z.github.rc -m "Deckstride X.Y.Z" && git push origin main vX.Y.Z.github.rc
+```
+
+The release message comes from `scripts/github_release_notes.py`:
+`docs/development/release-notes/vX.Y.Z.md` when present, otherwise the changelog
+sections from X.Y.Z back to the previous version that has a release-notes file. Links
+are made absolute to the tagged tree, and a footer gives the build commit and macOS
+first-launch steps. A re-run of the same tag refreshes the message and replaces the
+assets.
+
+Assets, with the same names and layouts as rust_realease, plus the DMG:
+
+- Linux x86_64 GNU, Linux ARM64 musl and Windows x86_64 GNU, cross-built with the
+  `Cross.toml` images: binstall `.tgz` and portable bundle each.
+- macOS, built natively on `macos-latest` (Apple Silicon) for both architectures:
+  binstall and portable `.tgz` per architecture, and one universal
+  `Deckstride.app` (`scripts/macos_app.py`: Info.plist, `.icns` from
+  `assets/app-icon.png`, macOS 13+) in `Deckstride-macos-universal-vX.Y.Z.dmg`. The
+  runner verifies the signature, runs `--version` on both architectures and an
+  informational `--smoke-test`.
+- `SHA256SUMS` over all of the above.
 
 Without Apple credentials the app is ad-hoc signed: macOS still blocks the first
 launch, but the user can allow it from System Settings → Privacy & Security →
