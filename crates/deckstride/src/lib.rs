@@ -112,3 +112,5 @@ pub mod navigation;
 
 /// Optional custom blank-screen picture.
 pub mod blank;
+/// Opt-in HTTP remote control for Companion and other show controllers.
+pub mod remote;

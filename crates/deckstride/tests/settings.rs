@@ -515,3 +515,36 @@ fn recent_documents_are_ordered_bounded_validated_and_round_trip() {
     invalid.recent_documents = vec![std::path::PathBuf::new()];
     assert!(invalid.validate().is_err());
 }
+
+#[test]
+fn remote_control_defaults_off_validates_and_round_trips() {
+    let legacy: Settings = toml::from_str("version = 1").unwrap();
+    assert_eq!(legacy.remote_control, deckstride::remote::Config::default());
+    assert!(!legacy.remote_control.enabled);
+    assert!(!legacy.remote_control.allow_network);
+    assert_eq!(legacy.remote_control.port, deckstride::remote::DEFAULT_PORT);
+
+    let example: Settings = toml::from_str(include_str!(
+        "../../../docs/interfaces/examples/settings-v1.toml"
+    ))
+    .unwrap();
+    assert!(example.remote_control.enabled);
+    assert_eq!(example.remote_control.port, 18090);
+
+    let mut settings = legacy;
+    settings.remote_control = deckstride::remote::Config {
+        enabled: true,
+        allow_network: true,
+        port: 9000,
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("settings.toml");
+    settings::write(&path, &settings).unwrap();
+    assert_eq!(
+        settings::read(&path).unwrap().remote_control,
+        settings.remote_control
+    );
+    settings.remote_control.port = 0;
+    assert!(settings.validate().is_err());
+    assert!(toml::from_str::<Settings>("[remote_control]\nport = 70000").is_err());
+}

@@ -148,6 +148,12 @@ flushed temporary file. Unknown fields are ignored and not preserved on round tr
   is drawn: a missing file fails like any other open and the current document stays
   loaded. **Clear recent** empties the list; more than 10 or duplicate entries fail
   validation.
+- `remote_control`: optional table added in 0.8.0. `enabled` (boolean, default
+  false) starts the [remote-control listener](remote-control.md); `allow_network`
+  (boolean, default false) listens on every interface instead of loopback only;
+  `port` (integer 1–65535, default 18090; 0 fails validation, values above 65535
+  fail parsing). Missing fields take their defaults, so older files load unchanged.
+  Changes in Preferences → General apply within one UI poll without a restart.
 - `single_screens`: optional array added in 0.1.89, default empty. Up to 32 unique
   monitor IDs, each a nonempty UTF-8 string of at most 1024 bytes; no units.
   A marker is active only while its monitor is in `routes.presenter`; those

@@ -62,3 +62,12 @@ The FreeBSD worker compiles without `keepawake`, whose native backends only supp
 Linux, Windows and macOS. The helper reports sleep protection as unavailable on
 FreeBSD and waits for its parent pipe to close as usual. This does not establish
 FreeBSD sleep-inhibition support; supported desktop platforms retain their backends.
+
+## Companion module
+
+`companion-module/` is a Node.js package outside the Cargo workspace and is not run
+by Jenkins. With Node.js 22.20+ (22.x), run `npm ci`, `npm test`, `npm run check`
+and `npm run package` in that folder when it or the
+[remote-control contract](../interfaces/remote-control.md) changes. Its tests read
+`docs/interfaces/examples/remote-status-v1.json`, which the Rust tests also check
+against the status serializer. `node_modules/`, `pkg/` and `*.tgz` stay untracked.

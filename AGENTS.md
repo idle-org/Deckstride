@@ -11,9 +11,10 @@ Physical display, performance, sleep and clean-machine acceptance remain open.
 - `crates/deckstride/src/lib.rs`: tested, UI-independent presentation state.
 - `src/main.rs` in that crate: CLI/native entry point. `native.rs` owns windows, `presenter_ui.rs` controls, `studio.rs` shared state,
   `document.rs` rendering, `worker.rs` supervised jobs, `output.rs` independent host/leases,
-  `settings.rs` persistence. `desktop.rs`/`poc.rs`/`paint.rs` retain the display diagnostic.
+  `settings.rs` persistence, `remote.rs` the opt-in Companion/HTTP remote control. `desktop.rs`/`poc.rs`/`paint.rs` retain the display diagnostic.
 - `crates/deckstride/tests/`: meaningful behavior tests, including boundary cases.
 - `crates/deckstride/assets/`: generated app artwork and provenance.
+- `companion-module/`: Bitfocus Companion module (Node.js, outside Cargo and Jenkins).
 - `scripts/`, `tests/`, `Jenkinsfile`: standalone validation and badge publication.
 - `docs/development/`: architecture decisions, implementation plan and CI setup.
 - `docs/interfaces/`: persistent-format contracts when formats are introduced.

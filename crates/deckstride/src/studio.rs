@@ -236,6 +236,8 @@ pub struct Studio {
     pub startup: Instant,
     _smoke_dir: Option<tempfile::TempDir>,
     worker_program: PathBuf,
+    /// Opt-in Companion/show-controller listener, started once settings load.
+    pub remote: Option<crate::remote::Server>,
 }
 impl Studio {
     pub fn new(smoke: bool, open_path: Option<PathBuf>) -> Self {
@@ -374,6 +376,7 @@ impl Studio {
             startup: Instant::now(),
             _smoke_dir: smoke_dir,
             worker_program,
+            remote: None,
         }
     }
     pub fn count(&self) -> usize {
@@ -1242,7 +1245,138 @@ impl Studio {
         self.schedule_work();
         self.update_target_edge();
         self.start_maintenance();
+        self.poll_remote();
         self.poll_autoplay_at(Instant::now());
+    }
+    /// Start/stop the remote-control listener to match the settings, apply a bounded
+    /// number of queued commands and publish the status snapshot. Never waits.
+    fn poll_remote(&mut self) {
+        let wanted = (self.initialized && !self.smoke && self.settings.remote_control.enabled)
+            .then_some(self.settings.remote_control);
+        if self.remote.as_ref().map(|server| server.config) != wanted {
+            self.remote = wanted.map(crate::remote::Server::start);
+        }
+        let Some(mut server) = self.remote.take() else {
+            return;
+        };
+        for _ in 0..crate::remote::COMMANDS_PER_POLL {
+            let Some(request) = server.next_request() else {
+                break;
+            };
+            let result = self.remote_command(request.command);
+            // The HTTP thread may have timed out; its answer is then dropped.
+            let _ = request.reply.try_send(result);
+            self.presenter_views_dirty = true;
+        }
+        server.publish(&self.remote_status());
+        self.remote = Some(server);
+    }
+    /// Apply one remote-control command as the matching presenter control would.
+    pub fn remote_command(
+        &mut self,
+        command: crate::remote::Command,
+    ) -> Result<(), crate::remote::Refusal> {
+        use crate::remote::{Command, Refusal, TimerCommand};
+        if !self.initialized {
+            return Err(Refusal::NotReady);
+        }
+        let count = self.count();
+        match command {
+            Command::Next | Command::Previous => {
+                if count == 0 {
+                    return Err(Refusal::NoDocument);
+                }
+                self.execute(Action::Navigate {
+                    delta: if command == Command::Next { 1 } else { -1 },
+                    repeated: false,
+                });
+            }
+            Command::First | Command::Last | Command::Go(_) => {
+                if count == 0 {
+                    return Err(Refusal::NoDocument);
+                }
+                let page = match command {
+                    Command::First => 0,
+                    Command::Go(number) => number.saturating_sub(1),
+                    _ => count - 1,
+                };
+                if page >= count {
+                    return Err(Refusal::SlideOutOfRange);
+                }
+                // Like typed jumps, explicit slide choices wait for Keep/Revert.
+                if self.route_trial.is_some() {
+                    return Err(Refusal::DisplayTrial);
+                }
+                self.execute(Action::Go(page));
+            }
+            Command::Blank(switch) => {
+                if switch.apply(self.blanked) != self.blanked {
+                    self.execute(Action::Blank);
+                }
+            }
+            Command::Timer(timer) => {
+                let running = self.timer.running(Instant::now(), self.timer_limit());
+                match timer {
+                    TimerCommand::Toggle => self.execute(Action::ToggleTimer),
+                    TimerCommand::Start if !running => self.execute(Action::ToggleTimer),
+                    TimerCommand::Pause if running => self.execute(Action::ToggleTimer),
+                    TimerCommand::Reset => self.execute(Action::ResetTimer),
+                    TimerCommand::Start | TimerCommand::Pause => {}
+                }
+            }
+            Command::Autoplay(switch) => {
+                let enabled = switch.apply(self.settings.autoplay_enabled);
+                if enabled != self.settings.autoplay_enabled {
+                    self.settings.autoplay_enabled = enabled;
+                    self.autoplay_settings_changed();
+                }
+            }
+            Command::ClearAnnotations => {
+                if self.toolbox.clear() {
+                    self.new_overlay = true;
+                }
+            }
+            Command::ResetZoom => self.set_zoom_from_action(crate::zoom::View::default()),
+        }
+        Ok(())
+    }
+    /// Remote-control status: show state only, never paths, notes or slide content.
+    pub fn remote_status(&self) -> crate::remote::Status {
+        let now = Instant::now();
+        let limit = self.timer_limit();
+        let count = self.count();
+        crate::remote::Status {
+            api: crate::remote::API_VERSION,
+            app_version: env!("CARGO_PKG_VERSION").into(),
+            ready: self.initialized,
+            loading: self.loading,
+            document_loaded: self.deck.is_some(),
+            document_name: self
+                .deck
+                .as_ref()
+                .and_then(|deck| deck.path.file_name())
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            current_slide: if count > 0 { self.requested + 1 } else { 0 },
+            total_slides: count,
+            displayed_slide: self.displayed.map(|page| page + 1),
+            blanked: self.blanked,
+            outputs: self.routes.presentation.len(),
+            display_trial: self.route_trial.is_some(),
+            timer_mode: match self.layout.timer_mode {
+                settings::TimerMode::Elapsed => "elapsed",
+                settings::TimerMode::Countdown => "countdown",
+            },
+            timer_running: self.timer.running(now, limit),
+            timer_waiting: self.timer.waiting_for_action,
+            timer_seconds: self.timer.seconds(now, limit),
+            timer_limit_seconds: limit.map(|limit| limit.as_secs()),
+            autoplay: self.settings.autoplay_enabled,
+            autoplay_seconds: self.settings.autoplay_seconds,
+            autoplay_loop: self.settings.autoplay_loop,
+            zoomed: self.zoom.view.normalized().scale > 1.,
+            annotations: self.toolbox.overlay.marks.len(),
+        }
     }
     /// Apply a finished blank-picture preparation.
     fn poll_blank_loader(&mut self) {
@@ -2086,6 +2220,117 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remote_commands_follow_presenter_rules_and_status_hides_paths() {
+        use crate::remote::{Command, Refusal, Switch, TimerCommand};
+        let mut s = Studio::new(true, None);
+        assert_eq!(s.remote_command(Command::Next), Err(Refusal::NotReady));
+        s.initialized = true;
+        assert_eq!(s.remote_command(Command::Next), Err(Refusal::NoDocument));
+        assert_eq!(s.remote_command(Command::Go(1)), Err(Refusal::NoDocument));
+        let status = s.remote_status();
+        assert_eq!((status.current_slide, status.total_slides), (0, 0));
+        assert!(!status.document_loaded && status.ready);
+        s.deck = Some(DeckInfo {
+            path: "/private/shows/client keynote.pdf".into(),
+            key: "test".into(),
+            title: "Test".into(),
+            names: vec![String::new(); 5],
+            notes: vec![],
+            warnings: vec![],
+            source_id: String::new(),
+        });
+        s.blanked = false;
+
+        s.remote_command(Command::Next).unwrap();
+        s.remote_command(Command::Next).unwrap();
+        assert_eq!(s.requested, 2);
+        s.remote_command(Command::Previous).unwrap();
+        assert_eq!(s.requested, 1);
+        s.remote_command(Command::Last).unwrap();
+        assert_eq!(s.requested, 4);
+        s.remote_command(Command::Next).unwrap();
+        assert_eq!(s.requested, 4, "next stops at the last slide");
+        s.remote_command(Command::First).unwrap();
+        assert_eq!(s.requested, 0);
+        s.remote_command(Command::Go(3)).unwrap();
+        assert_eq!(s.requested, 2);
+        assert_eq!(
+            s.remote_command(Command::Go(6)),
+            Err(Refusal::SlideOutOfRange)
+        );
+        assert_eq!(s.requested, 2);
+
+        // Blank on/off are idempotent; toggle flips.
+        s.remote_command(Command::Blank(Switch::On)).unwrap();
+        s.remote_command(Command::Blank(Switch::On)).unwrap();
+        assert!(s.blanked);
+        s.remote_command(Command::Blank(Switch::Toggle)).unwrap();
+        assert!(!s.blanked);
+        s.remote_command(Command::Blank(Switch::Off)).unwrap();
+        assert!(!s.blanked);
+
+        s.timer.reset();
+        s.remote_command(Command::Timer(TimerCommand::Pause))
+            .unwrap();
+        assert!(!s.timer.running(Instant::now(), None));
+        s.remote_command(Command::Timer(TimerCommand::Start))
+            .unwrap();
+        s.remote_command(Command::Timer(TimerCommand::Start))
+            .unwrap();
+        assert!(s.timer.running(Instant::now(), None));
+        s.remote_command(Command::Timer(TimerCommand::Toggle))
+            .unwrap();
+        assert!(!s.timer.running(Instant::now(), None));
+        s.remote_command(Command::Timer(TimerCommand::Reset))
+            .unwrap();
+        assert!(s.timer.waiting_for_action);
+
+        s.remote_command(Command::Autoplay(Switch::On)).unwrap();
+        assert!(s.settings.autoplay_enabled && s.pending_save);
+        s.remote_command(Command::Autoplay(Switch::Toggle)).unwrap();
+        assert!(!s.settings.autoplay_enabled);
+
+        s.toolbox.begin_mark([0.1, 0.1]);
+        s.toolbox.update_mark([0.5, 0.5]);
+        s.toolbox.end_mark();
+        s.new_overlay = false;
+        s.remote_command(Command::ClearAnnotations).unwrap();
+        assert_eq!(s.toolbox.overlay.marks, []);
+
+        s.settings.zoom_enabled = true;
+        s.set_zoom(crate::zoom::View {
+            scale: 3.,
+            center: [0.5; 2],
+        });
+        assert!(s.remote_status().zoomed);
+        s.remote_command(Command::ResetZoom).unwrap();
+        assert!(!s.remote_status().zoomed);
+
+        let status = s.remote_status();
+        assert_eq!(status.current_slide, 3);
+        assert_eq!(status.total_slides, 5);
+        assert_eq!(status.document_name, "client keynote.pdf");
+        let json = serde_json::to_string(&status).unwrap();
+        assert!(!json.contains("/private"), "{json}");
+        assert!(json.contains(r#""timerMode":"elapsed""#), "{json}");
+
+        // Explicit jumps wait for a display trial; previous/next still work.
+        s.route_trial = Some(RouteTrial {
+            id: 1,
+            deadline: Instant::now() + Duration::from_secs(15),
+            previous: Routes::default(),
+            presenter_fullscreen: true,
+            presentation_fullscreen: true,
+            screen_modes: Default::default(),
+            single_screens: vec![],
+        });
+        assert_eq!(s.remote_command(Command::Go(1)), Err(Refusal::DisplayTrial));
+        s.remote_command(Command::Next).unwrap();
+        assert_eq!(s.requested, 3);
+        assert!(s.remote_status().display_trial);
+    }
 
     #[test]
     fn autoplay_times_visible_slides_pauses_and_loops_safely() {

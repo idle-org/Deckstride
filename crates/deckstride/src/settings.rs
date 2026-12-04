@@ -293,6 +293,8 @@ pub struct Settings {
     pub preview_calibration: Option<crate::calibration::PreviewCalibration>,
     /// Successfully opened PDFs and picture folders, newest first.
     pub recent_documents: Vec<PathBuf>,
+    /// Opt-in HTTP control for Companion and other show controllers.
+    pub remote_control: crate::remote::Config,
 }
 
 /// Documents kept for Menu → Open recent.
@@ -370,6 +372,7 @@ impl Default for Settings {
             language_pack: None,
             preview_calibration: None,
             recent_documents: Vec::new(),
+            remote_control: crate::remote::Config::default(),
         }
     }
 }
@@ -407,6 +410,7 @@ impl Settings {
             return Err("Invalid language or theme pack choice".into());
         }
         self.disk_cache.validate()?;
+        self.remote_control.validate()?;
         if let Some(calibration) = &self.preview_calibration {
             calibration.validate()?;
         }

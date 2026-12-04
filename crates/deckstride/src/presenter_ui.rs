@@ -2924,6 +2924,8 @@ fn general_preferences(ui: &mut Ui, s: &mut Studio) {
             "A copy is saved and fitted to all Slides screens against a black background.",
         ));
     });
+    ui.add_space(8.);
+    remote_control_preferences(ui, s);
     #[cfg(target_os = "windows")]
     {
         ui.add_space(8.);
@@ -2941,6 +2943,57 @@ fn general_preferences(ui: &mut Ui, s: &mut Studio) {
             ));
         });
     }
+}
+
+/// Opt-in Companion/show-controller listener; changes apply on the next poll.
+fn remote_control_preferences(ui: &mut Ui, s: &mut Studio) {
+    let locale = ui.ctx().clone();
+    layout_section(ui, tr(&locale, "Remote control (Companion)"), |ui| {
+        let config = &mut s.settings.remote_control;
+        let mut changed = ui
+            .checkbox(
+                &mut config.enabled,
+                tr(&locale, "Allow remote slide control"),
+            )
+            .changed();
+        ui.add_enabled_ui(config.enabled, |ui| {
+            changed |= ui
+                .checkbox(
+                    &mut config.allow_network,
+                    tr(&locale, "Accept other computers on the network"),
+                )
+                .changed();
+            ui.horizontal(|ui| {
+                ui.label(tr(&locale, "Port"));
+                changed |= ui
+                    .add(egui::DragValue::new(&mut config.port).range(1..=65535))
+                    .changed();
+            });
+        });
+        if changed {
+            s.save_preferences();
+        }
+        let state = match s.remote.as_ref().and_then(crate::remote::Server::listener) {
+            _ if !s.settings.remote_control.enabled => tr(&locale, "Off").to_owned(),
+            Some(crate::remote::Listener::Listening(address)) => format!(
+                "{} http://{}:{}/status",
+                tr(&locale, "Listening:"),
+                if s.settings.remote_control.allow_network {
+                    "<this computer>".to_owned()
+                } else {
+                    address.ip().to_string()
+                },
+                address.port()
+            ),
+            Some(crate::remote::Listener::Failed(error)) => error,
+            _ => tr(&locale, "Starting…").to_owned(),
+        };
+        ui.weak(state);
+        ui.small(tr(
+            &locale,
+            "Unauthenticated: use only on a trusted show network and allow the port through the firewall.",
+        ));
+    });
 }
 
 fn performance_preferences(ui: &mut Ui, s: &mut Studio) {

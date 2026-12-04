@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+### 0.8.0
+
+- Remote control for Bitfocus Companion and other show controllers: an opt-in
+  HTTP listener (Preferences → General → Remote control, default port 18090,
+  loopback only unless other computers are allowed) serves `GET /status` and
+  accepts next/previous/first/last/go-to, blank toggle/on/off, timer
+  start/pause/reset, autoplay on/off, clear annotations and reset zoom. Commands
+  follow the presenter's own rules, browser requests are refused, and the UI thread
+  never waits on the network. New settings table `remote_control`; contract in
+  [remote control v1](interfaces/remote-control.md).
+- New [Companion module](../companion-module/README.md) (`companion-module/`) with
+  actions, feedbacks, variables and layered presets for slides, blanking, timer,
+  autoplay and tools. Tested with mock data and against a running Deckstride on
+  Linux; not yet tested inside a Companion install or on Windows/macOS.
+
 ### 0.7.4
 
 - A `vX.Y.Z.github.rc` tag now publishes a complete GitHub release from GitHub

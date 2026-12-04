@@ -172,6 +172,30 @@ drawing tool temporarily gives dragging to that tool; select **Off** to pan a
 zoomed slide again. A first pointer or drawing action starts an armed timer just like
 navigation or zoom.
 
+## Remote control with Companion
+
+Deckstride can be driven from a Stream Deck or any other surface through
+[Bitfocus Companion](https://bitfocus.io/companion) using the
+[Deckstride Companion module](../companion-module/README.md).
+
+1. In Deckstride open **Preferences → General → Remote control (Companion)** and
+   tick **Allow remote slide control**. It is off by default.
+2. When Companion runs on another computer, also tick **Accept other computers on
+   the network** and allow the port (default **18090**) through the firewall. The
+   section shows the address it listens on, or why it could not.
+3. In Companion add a **Deckstride** connection with this computer's IP and port.
+
+Buttons can go to the next, previous, first, last or a chosen slide; blank and
+unblank the Slides screens; start, pause or reset the timer; turn autoplay on or
+off; clear pointer and marks; and reset zoom. Display buttons show the slide
+counter, next slide, output state (LIVE/BLANK), timer and autoplay. Remote commands
+follow the same rules as the presenter's own controls: only blank commands change
+what the audience sees, and first/last/go-to wait while a display change awaits
+Keep/Revert. The connection is unauthenticated; use it only on a trusted network.
+Browser pages are refused. Notes, slide images and file paths are never sent. The
+[remote-control contract](interfaces/remote-control.md) documents the HTTP API for
+other controllers.
+
 ## Layout and notes
 
 Each Presenter screen has its own Layout controls and saved layout. Open Layout on
