@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### 0.8.1
+
+- **GitHub is now the primary repository**, at `https://github.com/idle-org/Deckstride`;
+  Gitea is a read-only mirror. `.github/workflows/mirror-gitea.yml` force-pushes every
+  GitHub branch and tag to Gitea after each push, every 8 hours and on demand, so
+  Jenkins CI and badges keep running there. The Gitea push mirror to GitHub was
+  removed. README, user guide, Cargo `repository` (the About source link),
+  cargo-binstall and the Companion manifest now point to GitHub.
+- **Automatic releases.** Pushing a `vX.Y.Z` tag now builds and publishes the full
+  GitHub release (the `vX.Y.Z.github.rc` route is gone), then copies it with the same
+  message and files to Gitea (`scripts/gitea_release.py`, which waits for the mirrored
+  tag). Both need the `GITEA_MIRROR_TOKEN` repository secret. Tested with a fake Gitea
+  server and on Stage Info's live Gitea; the workflow runs for the first time on the
+  next tag.
+- **Website** at `https://idle-org.github.io/Deckstride/` (`site/`, published by
+  `.github/workflows/pages.yml`): features with screenshots, install steps per system
+  with a download button that picks the visitor's system and the latest release, the
+  main shortcuts and a FAQ. Checked in headless Firefox at desktop and phone widths;
+  the first deployment needs Pages enabled with source "GitHub Actions".
+
 ### 0.8.0
 
 - Remote control for Bitfocus Companion and other show controllers: an opt-in

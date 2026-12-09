@@ -23,12 +23,12 @@ uninlined_format_args = "warn"
 unnecessary_semicolon = "warn"
 
 [workspace.package]
-version = "0.8.0"
+version = "0.8.1"
 # The pinned macOS cross image (cargo-zigbuild) provides Rust 1.93.
 rust-version = "1.93"
 edition = "2024"
 license = "MIT"
-repository = "https://proxy.dandaedre.com/gitea/idle-org/deckstride"
+repository = "https://github.com/idle-org/Deckstride"
 
 [profile.dev]
 debug = 0

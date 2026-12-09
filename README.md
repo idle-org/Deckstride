@@ -12,9 +12,14 @@
 </p>
 
 <p align="center">
-  <a href="../../../../../idle-org/deckstride/releases"><strong>Download Deckstride</strong></a> ·
+  <a href="https://github.com/idle-org/Deckstride/releases/latest"><img src="https://img.shields.io/badge/Download-latest-2fe0c4?style=for-the-badge" alt="Download the latest release"></a>
+  <a href="https://idle-org.github.io/Deckstride/"><img src="https://img.shields.io/badge/Website-idle--org.github.io-145a52?style=for-the-badge" alt="Visit the Deckstride website"></a>
+</p>
+
+<p align="center">
+  🌐 <a href="https://idle-org.github.io/Deckstride/"><strong>idle-org.github.io/Deckstride</strong></a>: the friendly tour ·
   <a href="docs/user-guide.md">User guide</a> ·
-  <a href="https://proxy.dandaedre.com/gitea/idle-org/deckstride/issues">Report an issue</a>
+  <a href="https://github.com/idle-org/Deckstride/issues">Report an issue</a>
 </p>
 
 Deckstride gives each connected screen a job: **Presenter**, **Slides**, or
@@ -55,7 +60,7 @@ on the machines that will run the show.
 
 ## Download and run
 
-Open the [release page](../../../../../idle-org/deckstride/releases)
+Open the [release page](https://github.com/idle-org/Deckstride/releases/latest)
 and download the archive for your computer.
 
 | Platform | Recommended download | Start after extracting |
@@ -75,10 +80,10 @@ If you already have [cargo-binstall](https://github.com/cargo-bins/cargo-binstal
 installed, install the prebuilt release directly:
 
 ```sh
-cargo binstall deckstride --git https://proxy.dandaedre.com/gitea/idle-org/deckstride --version 0.1.96 --strategies crate-meta-data
+cargo binstall deckstride --git https://github.com/idle-org/Deckstride --version 0.7.0 --strategies crate-meta-data
 ```
 
-Replace `0.1.96` with another published Deckstride version when needed. Then run
+Replace `0.7.0` with another published Deckstride version when needed. Then run
 `deckstride`.
 
 ## Set up a show
@@ -167,4 +172,5 @@ documented rather than hidden.
 
 [Development and source builds](docs/development/README.md) ·
 [Changelog](docs/changelog.md) · [MIT license](LICENSE) ·
-[More beffroi tools](https://proxy.dandaedre.com/gitea/Beffroi/beffroi-tools)
+[Website](https://idle-org.github.io/Deckstride/) ·
+[More Idle tools](https://github.com/idle-org)

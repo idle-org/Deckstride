@@ -1,7 +1,7 @@
 # Build every release target on GitHub, plus a native universal macOS Deckstride.app
 # in a DMG. See docs/development/releases.md.
-#   vX.Y.Z            build only; artifacts stay on the workflow run
-#   vX.Y.Z.github.rc  build and publish a full GitHub release (assets + message)
+#   vX.Y.Z            build, publish the GitHub release (assets + message), then copy
+#                     it to the Gitea mirror (job "gitea")
 #   manual run        build; with release_tag, attach the DMG to that existing release
 name: Release build
 
@@ -231,6 +231,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -289,3 +292,29 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.release_tag }}
         run: gh release upload "$TAG" dist/*.dmg --clobber --repo "$GITHUB_REPOSITORY"
+
+  gitea:
+    name: Copy release to Gitea
+    needs: release
+    if: needs.release.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: deckstride-*
+          merge-multiple: true
+      - name: Create or update the Gitea release
+        env:
+          GITEA_TOKEN: ${{ secrets.GITEA_MIRROR_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 scripts/github_release_notes.py "$VERSION" \
+            --tree-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG" \
+            --commit "$GITHUB_SHA" --output "$RUNNER_TEMP/notes.md"
+          # Waits for the "Mirror to Gitea" workflow to push the tag first.
+          python3 scripts/gitea_release.py --tag "$TAG" --title "Deckstride $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --dir dist

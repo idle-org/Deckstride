@@ -86,8 +86,11 @@ for Windows/macOS artifacts do not authorize rebuilding them on every later task
 Report platform validation that was not run accurately; do not imply it passed.
 
 CI uses `rust_no_docker`; it archives exactly three badge SVGs and only main/non-PR
-builds publish to `/mnt/assets/coverage/idle-org/deckstride/main/`. No automatic
-releases, binaries or manual publication. Jenkins job creation is external setup.
+builds publish to `/mnt/assets/coverage/idle-org/deckstride/main/`. Jenkins creates no
+releases, binaries or manual publication. GitHub is the primary repository: only a
+pushed `vX.Y.Z` tag publishes a release, through `.github/workflows/release-build.yml`,
+which also copies it to Gitea; `mirror-gitea.yml` keeps Gitea a read-only mirror and
+`pages.yml` publishes the `site/` website (`docs/development/releases.md`). Jenkins job creation is external setup.
 Never modify another tool's badges or the shared manuals root.
 
 Document each persistent representation under `docs/interfaces/` with versions,

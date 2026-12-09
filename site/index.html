@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Deckstride: a fast, portable presenter for PDFs and picture folders</title>
+  <meta name="description" content="Free, portable presenter for PDFs and picture folders: fullscreen slides for the room, notes, previews and timers for you, on as many screens as you need.">
+  <meta property="og:title" content="Deckstride">
+  <meta property="og:description" content="Fullscreen slides for the room. Notes, previews and controls for you.">
+  <meta property="og:image" content="images/presenter-overview.png">
+  <link rel="icon" type="image/png" href="app-icon.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#top"><img src="app-icon.png" alt="" width="28" height="28"> Deckstride</a>
+      <nav>
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/idle-org/Deckstride">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-text">
+          <p class="eyebrow">For speakers, operators &amp; show crews</p>
+          <h1>Fullscreen slides for the room. <span class="accent">Notes, previews and controls</span> for you.</h1>
+          <p class="lead">Deckstride is a fast, free presenter for PDFs and picture folders. Give every
+            screen a job, keep the next slide and your notes in front of you, and advance without waiting.</p>
+          <div class="cta">
+            <a id="download-main" class="button primary" href="https://github.com/idle-org/Deckstride/releases/latest">
+              <span id="download-label">Download Deckstride</span>
+              <small id="download-detail">Windows · macOS · Linux</small>
+            </a>
+            <a class="button ghost" href="#install">Other systems &amp; options</a>
+          </div>
+          <p class="fine" id="release-line">Free and open source (MIT). Portable: nothing to install.</p>
+        </div>
+        <figure class="shot contain hero-shot">
+          <img src="images/presenter-overview.png" alt="Deckstride Presenter view with the current slide, next slide, notes fitted to the pane, timers and navigation" width="1920" height="1080">
+        </figure>
+      </div>
+    </section>
+
+    <section class="questions">
+      <div class="wrap">
+        <h2>Made for the person presenting</h2>
+        <div class="cards four">
+          <div class="card"><span class="icon" aria-hidden="true">🖥️</span><h3>Every screen gets a job</h3><p><strong>Presenter</strong>, <strong>Slides</strong> or <strong>Unused</strong>, on as many monitors as you have.</p></div>
+          <div class="card"><span class="icon" aria-hidden="true">⚡</span><h3>Advancing feels instant</h3><p>Nearby slides are prepared in memory, so the next one is already there.</p></div>
+          <div class="card"><span class="icon" aria-hidden="true">📝</span><h3>Notes that always fit</h3><p>Your notes are resized to fill their pane, so they're readable at a glance.</p></div>
+          <div class="card"><span class="icon" aria-hidden="true">🎒</span><h3>Portable</h3><p>One folder, no installer, no separate PDF software. Run it from anywhere.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="features" class="features">
+      <div class="wrap">
+        <article class="feature">
+          <div class="feature-text">
+            <p class="eyebrow">Screens</p>
+            <h2>Put the right view on the right screen</h2>
+            <p>Open <strong>Displays</strong> and assign Presenter, Slides or Unused to each
+              monitor. Repeat Slides on several screens, mirror the Presenter view, or rehearse on
+              a single monitor.</p>
+            <ul class="checks">
+              <li>Changes are tried first: <strong>Keep</strong> them, or they undo themselves after a countdown.</li>
+              <li>Hold <kbd>S</kbd> for a second to swap the Presenter and Slides screens.</li>
+              <li>Unplug and reconnect a screen: your notes never jump onto the audience's screen.</li>
+            </ul>
+          </div>
+          <figure class="shot contain"><img src="images/display-routing.png" alt="Displays panel assigning Presenter and Slides across two monitors" loading="lazy" width="1920" height="1080"></figure>
+        </article>
+
+        <article class="feature reverse">
+          <div class="feature-text">
+            <p class="eyebrow">Live tools</p>
+            <h2>Point, draw and zoom without touching the file</h2>
+            <p>Open <strong>Tools</strong> for a pointer, arrows and a highlighter. Marks sit on top of the
+              slide, can be undone or cleared instantly, and never change your PDF.</p>
+            <ul class="checks">
+              <li>Shared zoom: scroll to zoom, drag to pan. The room sees exactly what you see.</li>
+              <li>Tools stay the right size from your preview to a 4K projector.</li>
+              <li>Shortcuts: <kbd>P</kbd> pointer, <kbd>A</kbd> arrow, <kbd>H</kbd> highlighter.</li>
+            </ul>
+          </div>
+          <figure class="shot contain"><img src="images/presenter-tools.png" alt="Presenter view with the pointer toolbox open and a pointer on the current slide" loading="lazy" width="1920" height="1080"></figure>
+        </article>
+
+        <article class="feature">
+          <div class="feature-text">
+            <p class="eyebrow">Browse</p>
+            <h2>Find a slide without the room noticing</h2>
+            <p><strong>All slides</strong> shows resizable thumbnails of the whole deck. Browsing doesn't
+              change the live slide: double-click to preview, or turn on <strong>Click shows live</strong>
+              when you want to jump directly.</p>
+            <ul class="checks">
+              <li>Or type a slide number and press <kbd>Enter</kbd>.</li>
+              <li>Press <kbd>B</kbd> to blank the audience screens, and again to bring them back.</li>
+            </ul>
+          </div>
+          <figure class="shot contain wide-ratio"><img src="images/all-slides.png" alt="All slides browser with three resizable slide thumbnails" loading="lazy" width="1100" height="750"></figure>
+        </article>
+      </div>
+    </section>
+
+    <section class="extras">
+      <div class="wrap">
+        <div class="cards three">
+          <div class="card"><span class="icon" aria-hidden="true">🧩</span><h3>Your layout, per screen</h3><p>Resize or hide the current, next and previous slides, notes, clocks and progress bar. Save a layout for one talk or for all of them.</p></div>
+          <div class="card"><span class="icon" aria-hidden="true">🖼️</span><h3>PDFs and picture folders</h3><p>Open a PDF, or a folder of images in natural order (<code>slide_2</code> before <code>slide_10</code>). Notes come from the PDF, a sidecar file or text files.</p></div>
+          <div class="card"><span class="icon" aria-hidden="true">🎛️</span><h3>Show-control remote</h3><p>Opt in to drive slides, blanking, the timer and autoplay from Bitfocus Companion or another controller.</p></div>
+          <div class="card"><span class="icon" aria-hidden="true">🌙</span><h3>Screens stay awake</h3><p>Deckstride asks the system not to sleep during the presentation, and tells you whether that worked.</p></div>
+          <div class="card"><span class="icon" aria-hidden="true">🎨</span><h3>Themes and languages</h3><p>20 built-in color themes and seven interface languages, plus importable offline packs.</p></div>
+          <div class="card"><span class="icon" aria-hidden="true">🔒</span><h3>Your file stays yours</h3><p>PDFs are opened read-only and never rewritten. A file that fails to open leaves the current one on screen.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="install">
+      <div class="wrap">
+        <h2>Install in a minute</h2>
+        <p class="lead center">Download, extract, run. No Rust, no Python, no PDF software needed.</p>
+
+        <div class="tabs" role="tablist" aria-label="Operating system">
+          <button role="tab" aria-selected="true" aria-controls="os-windows" id="tab-windows" data-os="windows">Windows</button>
+          <button role="tab" aria-selected="false" aria-controls="os-macos" id="tab-macos" data-os="macos">macOS</button>
+          <button role="tab" aria-selected="false" aria-controls="os-linux" id="tab-linux" data-os="linux">Linux</button>
+          <button role="tab" aria-selected="false" aria-controls="os-cargo" id="tab-cargo" data-os="cargo">With Rust</button>
+        </div>
+
+        <div class="panel" role="tabpanel" id="os-windows" aria-labelledby="tab-windows">
+          <ol class="steps">
+            <li><a class="dl" data-asset="windows" href="https://github.com/idle-org/Deckstride/releases/latest">Download the Windows zip</a> <span class="muted">(Windows 10 or 11, x86-64)</span>.</li>
+            <li>Right-click it, choose <strong>Extract All…</strong>, and keep the folder anywhere convenient.</li>
+            <li>Double-click <strong>Deckstride.exe</strong>, then open a PDF or picture folder from <strong>Menu</strong> or by drag and drop.</li>
+          </ol>
+          <p class="note">If SmartScreen says "Windows protected your PC", choose <strong>More info → Run anyway</strong>. Deckstride is not code-signed.</p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="os-macos" aria-labelledby="tab-macos" hidden>
+          <ol class="steps">
+            <li><a class="dl" data-asset="mac" href="https://github.com/idle-org/Deckstride/releases/latest">Download for macOS</a> <span class="muted">(macOS 13 or later, Apple Silicon and Intel)</span>.</li>
+            <li>Open the DMG and drag <strong>Deckstride</strong> to <strong>Applications</strong>.</li>
+            <li>The first time, if macOS refuses to open it, choose <strong>System Settings → Privacy &amp; Security → Open Anyway</strong>. The app is not notarized.</li>
+          </ol>
+          <p class="note">Mac builds have had less real-world testing than Windows. Rehearse on the Mac you'll present with.</p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="os-linux" aria-labelledby="tab-linux" hidden>
+          <ol class="steps">
+            <li>Download for <a class="dl" data-asset="linux" href="https://github.com/idle-org/Deckstride/releases/latest">x86-64</a> or <a class="dl" data-asset="linux-arm" href="https://github.com/idle-org/Deckstride/releases/latest">ARM64</a>.</li>
+            <li>Extract it: <code>tar xzf deckstride-portable-*.tgz</code></li>
+            <li>Run <code>./deckstride</code>, or add a menu entry with <code>python3 install-linux-launcher.py</code>.</li>
+          </ol>
+          <p class="note">Works on X11 and Wayland. Window-manager behavior varies: test with your desktop before a show.</p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="os-cargo" aria-labelledby="tab-cargo" hidden>
+          <p>With <a href="https://github.com/cargo-bins/cargo-binstall">cargo-binstall</a>, fetch a prebuilt release (pick any published version):</p>
+          <pre><code>cargo binstall deckstride --git https://github.com/idle-org/Deckstride --version 0.7.0 --strategies crate-meta-data</code></pre>
+          <p>Then run <code>deckstride</code>.</p>
+        </div>
+
+        <p class="center fine">All files and checksums: <a href="https://github.com/idle-org/Deckstride/releases/latest">latest release on GitHub</a>.</p>
+      </div>
+    </section>
+
+    <section class="shortcuts">
+      <div class="wrap narrow">
+        <h2 class="center">Shortcuts worth knowing</h2>
+        <ul class="keys">
+          <li><kbd>→</kbd> / <kbd>Space</kbd> next slide</li>
+          <li><kbd>←</kbd> / <kbd>Shift</kbd>+<kbd>Space</kbd> previous slide</li>
+          <li>Number, then <kbd>Enter</kbd>: jump to a slide</li>
+          <li><kbd>B</kbd> blank or restore the audience screens</li>
+          <li>Hold <kbd>S</kbd>: swap Presenter and Slides screens</li>
+          <li><kbd>P</kbd> / <kbd>A</kbd> / <kbd>H</kbd> pointer, arrow, highlighter</li>
+          <li><kbd>Esc</kbd> / <kbd>Ctrl</kbd>+<kbd>Q</kbd> quit, with confirmation</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="faq" class="faq">
+      <div class="wrap narrow">
+        <h2>Questions</h2>
+        <details>
+          <summary>Does Deckstride change my PDF?</summary>
+          <p>No. PDFs are opened read-only. Pointer marks, zoom and edited notes are kept outside the
+            file, and imported note files are never overwritten.</p>
+        </details>
+        <details>
+          <summary>Can the audience ever see my notes?</summary>
+          <p>Audience screens only show slides. Notes, file paths and operator dialogs stay on the
+            Presenter screen, including when a display is unplugged or reconnected.</p>
+        </details>
+        <details>
+          <summary>Does it need an internet connection?</summary>
+          <p>No. Everything Deckstride needs, including the PDF renderer and fonts, is inside the
+            download. The optional remote control listens on your local computer only unless you allow
+            other computers.</p>
+        </details>
+        <details>
+          <summary>What about very large presentations?</summary>
+          <p>Slides close to the current one are kept ready in memory and distant ones are reloaded
+            only when needed, so big decks don't exhaust memory. The Presenter shows what it's
+            preparing, memory use and an estimate when one is available.</p>
+        </details>
+        <details>
+          <summary>Where do my notes come from?</summary>
+          <p>From notes embedded in the PDF, a <code>.notes.toml</code> sidecar, per-slide text files, or
+            imported TXT and Markdown. Double-click the notes pane to edit the current slide's notes.
+            See the <a href="https://github.com/idle-org/Deckstride/blob/main/docs/interfaces/presentation-notes.md">notes formats</a>.</p>
+        </details>
+        <details>
+          <summary>How well tested is it?</summary>
+          <p>Multi-screen output, per-screen layouts, zoom, tools and reconnecting displays have been
+            used extensively on Windows. Linux and macOS share the same presentation model but deserve
+            a rehearsal on the computer that will run the show.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="brand"><img src="app-icon.png" alt="" width="24" height="24"> Deckstride</div>
+      <nav>
+        <a href="https://github.com/idle-org/Deckstride/blob/main/docs/user-guide.md">User guide</a>
+        <a href="https://github.com/idle-org/Deckstride/blob/main/companion-module/README.md">Companion module</a>
+        <a href="https://github.com/idle-org/Deckstride/blob/main/docs/changelog.md">Changelog</a>
+        <a href="https://github.com/idle-org/Deckstride/releases">Releases</a>
+        <a href="https://github.com/idle-org/Deckstride/issues">Report a problem</a>
+        <a href="https://github.com/idle-org">More Idle tools</a>
+      </nav>
+      <p class="fine">MIT licensed. Screenshots show a fictional demo presentation.</p>
+    </div>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>

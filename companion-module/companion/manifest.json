@@ -13,6 +13,6 @@
 	"manufacturer": "Beffroi",
 	"products": ["Deckstride"],
 	"keywords": ["Presentation", "PDF", "Slides", "Presenter"],
-	"repository": "git+https://proxy.dandaedre.com/gitea/idle-org/deckstride.git",
-	"bugs": "https://proxy.dandaedre.com/gitea/idle-org/deckstride/issues"
+	"repository": "git+https://github.com/idle-org/Deckstride.git",
+	"bugs": "https://github.com/idle-org/Deckstride/issues"
 }

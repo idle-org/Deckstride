@@ -1,4 +1,12 @@
-# Manual releases
+# Releases
+
+GitHub (`https://github.com/idle-org/Deckstride`) is the primary repository. Pushing
+a `vX.Y.Z` tag there builds and publishes the release with GitHub Actions and copies
+it to the Gitea mirror; see [GitHub release build](#github-release-build). The local
+`rust_realease` route below stays available for local builds and as a manual
+fallback.
+
+## Manual releases
 
 The standalone `rust_realease` tool (sibling checkout `../rust_realease`) consumes
 root `rust-release.toml` and `Cross.toml`. Jenkins still only validates/publishes
@@ -38,8 +46,9 @@ macOS artifacts require the generated release-page workaround and native Mac tes
 when available. Physical multiscreen, sleep and performance acceptance remains in
 [the plan](plan.md).
 
-Publication is a separate explicit action: create the version tag at the reviewed
-commit, push that commit/tag, then run:
+Manual publication (fallback only; the GitHub workflow normally publishes) is a
+separate explicit action: create the version tag at the reviewed commit, push that
+commit/tag, then run:
 
 ```sh
 rust_realease . --package deckstride \
@@ -58,23 +67,27 @@ preparation. Never put credentials in configuration, artifacts or Git.
 
 ## GitHub release build
 
-`.github/workflows/release-build.yml` runs on the GitHub mirror. The tag decides
-what it does:
+`.github/workflows/release-build.yml` decides from what started it:
 
-| Tag pushed (via Gitea mirror) | Result |
+| Trigger | Result |
 | --- | --- |
-| `vX.Y.Z` | Build only; files stay on the workflow run. rust_realease publishes. |
-| `vX.Y.Z.github.rc` | Build and publish a full GitHub release `Deckstride X.Y.Z`, marked latest. |
-| Manual run, `release_tag` set | Build that tag and attach only the DMG to its existing release. |
+| Tag `vX.Y.Z` pushed to GitHub | Build, publish the GitHub release `Deckstride X.Y.Z` (marked latest), then copy it to Gitea. |
+| Manual run | Build only; files stay on the workflow run. |
+| Manual run, `release_tag` set | Build that tag and attach only the DMG to its existing GitHub release. |
 
-Both tag forms must match the workspace version or the run fails. The
-`.github.rc` route is a fast path: it publishes on GitHub only (no Gitea release),
-and cargo-binstall does not find it because binstall expects a `vX.Y.Z` tag. Prepare
-the version as usual (changelog, version bump, commit), then:
+The tag must be exactly `v` + the workspace version, or the run fails before
+building (`scripts/github-release-version.sh`). The `vX.Y.Z.github.rc` form used
+up to 0.8.0 is no longer accepted; its one release, `v0.7.4.github.rc`, stays on
+GitHub. Prepare the version as usual (changelog, version bump, commit), then:
 
 ```sh
-git tag -a vX.Y.Z.github.rc -m "Deckstride X.Y.Z" && git push origin main vX.Y.Z.github.rc
+git tag -a vX.Y.Z -m "Deckstride X.Y.Z" && git push origin main vX.Y.Z
 ```
+
+The last job, `gitea`, runs `scripts/gitea_release.py`: it waits up to 10 minutes
+for the mirrored tag (so Gitea never creates the tag on another commit), then
+creates or updates the Gitea release with the same title, message and files. It
+uses the repository secret `GITEA_MIRROR_TOKEN`.
 
 The release message comes from `scripts/github_release_notes.py`:
 `docs/development/release-notes/vX.Y.Z.md` when present, otherwise the changelog
@@ -105,9 +118,34 @@ password). That path needs a paid Apple Developer account and has not been
 exercised. The app does not yet declare PDF document types, so opening a PDF from
 Finder with Deckstride is not supported; use the in-app open dialog or drag and drop.
 
-If Gitea Actions is ever enabled on the primary instance, it would also read
+If Gitea Actions is ever enabled on the mirror, it would also read
 `.github/workflows/` (there is no `.gitea/workflows/`), and its runners do not
 provide macOS; keep Actions disabled there or add a `.gitea/workflows/` directory.
+
+## Gitea mirror
+
+`idle-org/deckstride` on Gitea is a read-only copy: never push to it. After every
+GitHub push (branch, tag or deletion), every 8 hours, and on a manual run,
+`.github/workflows/mirror-gitea.yml` clones the GitHub branches and tags and
+force-pushes them to Gitea, pruning refs that exist only there. Gitea's Jenkins
+webhook then runs CI and the badges as before. The former Gitea push mirror to
+GitHub was removed, since it would push the other way. Issues opened on Gitea
+before the move stay there.
+
+The mirror and the release copy need the GitHub repository secret
+`GITEA_MIRROR_TOKEN`: a Gitea token with write access to the repository (scope
+`write:repository`). In a local clone, disable pushes to Gitea with
+`git remote set-url --push gitea DISABLED`.
+
+## Website
+
+`site/` (plain HTML, CSS and a small script, no build step) is published at
+`https://idle-org.github.io/Deckstride/` by `.github/workflows/pages.yml` on every
+push to `main` that touches it, the screenshots in `docs/images` or the app icon.
+Repository setting **Pages → Source** must be **GitHub Actions**. The download
+button asks the GitHub API for the latest release and links the visitor's
+portable archive directly; without it, links open the latest release page.
+`tests/test_site.py` checks local links, anchors and the archive name patterns.
 
 ## Local validation for 0.1.33
 
